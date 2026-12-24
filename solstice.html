@@ -1,0 +1,2142 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+<title>SOLSTICE: Soft Frontier — Phase 2</title>
+<style>
+  :root {
+    --bg-deep: #1e2235;
+    --bg-mid: #2a2f4a;
+    --bg-card: rgba(32, 37, 58, 0.84);
+    --bg-card-solid: #252b44;
+    --border-soft: rgba(249, 243, 235, 0.16);
+    --text-main: #f9f3eb;
+    --text-muted: #b6bfd8;
+    --cream: #f7ead9;
+    --mint: #9ee0c9;
+    --rose: #f2b5c4;
+    --butter: #f6df9b;
+    --periwinkle: #b2b8f5;
+    --peach: #f6c2a0;
+    --teal: #89d2d8;
+    --beacon: #f3a6b0;
+    --amber: #f5b971;
+  }
+
+  * {
+    box-sizing: border-box;
+    -webkit-tap-highlight-color: transparent;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+
+  html, body {
+    margin: 0;
+    padding: 0;
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    background: var(--bg-deep);
+    color: var(--text-main);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  }
+
+  canvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+    touch-action: none;
+  }
+
+  .hud-layer {
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    padding: max(12px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
+    z-index: 10;
+  }
+
+  .pointer-auto { pointer-events: auto; }
+
+  .glass {
+    background: var(--bg-card);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    border: 1px solid var(--border-soft);
+    border-radius: 18px;
+    box-shadow: 0 8px 28px rgba(10, 12, 24, 0.34);
+  }
+
+  .svg-ico {
+    width: 15px;
+    height: 15px;
+    display: inline-block;
+    vertical-align: middle;
+    flex-shrink: 0;
+  }
+  .svg-ico.lg { width: 18px; height: 18px; }
+
+  .top-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+
+  .brand-pill {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    padding: 8px 14px;
+    border-radius: 999px;
+  }
+
+  .brand-dot {
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    background: linear-gradient(135deg, var(--butter), var(--rose));
+    box-shadow: 0 0 10px rgba(246, 223, 155, 0.72);
+  }
+
+  .brand-title {
+    font-size: 13px;
+    font-weight: 700;
+    letter-spacing: 0.09em;
+    color: var(--cream);
+  }
+
+  .stats-row {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    flex-wrap: wrap;
+  }
+
+  .stat-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 7px 11px;
+    border-radius: 999px;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--text-main);
+  }
+
+  .stat-pill .val { color: var(--cream); }
+  .stat-pill .lbl { color: var(--text-muted); font-weight: 500; }
+
+  .icon-btn {
+    border: 1px solid var(--border-soft);
+    background: var(--bg-card);
+    color: var(--cream);
+    width: 36px;
+    height: 36px;
+    border-radius: 999px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+    transition: transform 0.14s ease, background 0.14s ease;
+    padding: 0;
+  }
+  .icon-btn:hover { background: rgba(54, 62, 92, 0.92); }
+  .icon-btn:active { transform: scale(0.92); }
+
+  .prompt-wrap {
+    display: flex;
+    justify-content: center;
+    margin-top: 8px;
+    min-height: 32px;
+  }
+
+  .prompt-pill {
+    padding: 7px 16px;
+    border-radius: 999px;
+    font-size: 12.5px;
+    font-weight: 500;
+    color: var(--cream);
+    background: rgba(37, 43, 68, 0.9);
+    border: 1px solid rgba(246, 223, 155, 0.36);
+    box-shadow: 0 6px 20px rgba(10, 12, 24, 0.32);
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    transition: opacity 0.25s ease, transform 0.25s ease;
+  }
+  .prompt-pill.hidden {
+    opacity: 0;
+    transform: translateY(-6px);
+    pointer-events: none;
+  }
+
+  .lower-stack {
+    display: flex;
+    flex-direction: column;
+    gap: 9px;
+    width: 100%;
+  }
+
+  .action-area {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .active-ship-card {
+    padding: 8px 14px;
+    border-radius: 999px;
+    font-size: 12px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+
+  .cargo-strip {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .cargo-slot {
+    width: 26px;
+    height: 26px;
+    border-radius: 8px;
+    border: 1px dashed rgba(247, 234, 217, 0.32);
+    background: rgba(18, 22, 36, 0.55);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    transition: transform 0.12s ease, border-color 0.12s ease;
+    padding: 0;
+  }
+  .cargo-slot.filled {
+    border-style: solid;
+    border-color: rgba(247, 234, 217, 0.55);
+    background: rgba(45, 52, 80, 0.9);
+  }
+  .cargo-slot:active { transform: scale(0.92); }
+
+  .pill-btn {
+    border: none;
+    border-radius: 999px;
+    padding: 10px 20px;
+    font-size: 12.5px;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    cursor: pointer;
+    color: #1e2235;
+    background: var(--cream);
+    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.28);
+    transition: transform 0.14s ease, opacity 0.15s ease;
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+  }
+  .pill-btn:hover { transform: translateY(-1px); }
+  .pill-btn:active { transform: scale(0.95); }
+  .pill-btn:disabled { opacity: 0.45; cursor: not-allowed; transform: none; }
+  .pill-btn.mint { background: linear-gradient(135deg, #b8f0dc, var(--mint)); }
+  .pill-btn.rose { background: linear-gradient(135deg, #fbd0db, var(--rose)); }
+  .pill-btn.butter { background: linear-gradient(135deg, #fdedb7, var(--butter)); }
+  .pill-btn.periwinkle { background: linear-gradient(135deg, #ced2fd, var(--periwinkle)); }
+  .pill-btn.teal { background: linear-gradient(135deg, #b4e8ec, var(--teal)); }
+  .pill-btn.amber { background: linear-gradient(135deg, #fae0b4, var(--amber)); }
+  .pill-btn.ghost {
+    background: var(--bg-card);
+    color: var(--cream);
+    border: 1px solid var(--border-soft);
+  }
+
+  .fuel-full-pill {
+    padding: 8px 14px;
+    border-radius: 999px;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--mint);
+    background: rgba(32, 37, 58, 0.85);
+    border: 1px solid rgba(158, 224, 201, 0.35);
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .surface-actions {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 8px;
+  }
+
+  .bottom-dock {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 12px;
+    width: 100%;
+  }
+
+  .fleet-bar {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px;
+    overflow-x: auto;
+    max-width: 100%;
+    flex: 1;
+    scrollbar-width: none;
+  }
+  .fleet-bar::-webkit-scrollbar { display: none; }
+
+  .ship-chip {
+    flex: 0 0 auto;
+    min-width: 132px;
+    padding: 8px 10px;
+    border-radius: 14px;
+    border: 1px solid var(--border-soft);
+    background: rgba(24, 29, 46, 0.78);
+    color: var(--text-main);
+    cursor: pointer;
+    text-align: left;
+    transition: transform 0.14s ease, border-color 0.14s ease, background 0.14s ease;
+  }
+  .ship-chip:hover { background: rgba(45, 52, 80, 0.88); }
+  .ship-chip.active {
+    border-color: var(--butter);
+    background: rgba(56, 65, 98, 0.94);
+    box-shadow: 0 0 0 2px rgba(246, 223, 155, 0.24);
+  }
+  .ship-chip.stranded {
+    border-color: var(--beacon);
+    animation: beaconPulse 1.9s ease-in-out infinite;
+  }
+  @keyframes beaconPulse {
+    0%, 100% { box-shadow: 0 0 0 0 rgba(243, 166, 176, 0.0); }
+    50% { box-shadow: 0 0 0 3px rgba(243, 166, 176, 0.42); }
+  }
+
+  .ship-chip-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--cream);
+  }
+  .ship-chip-sub {
+    font-size: 10px;
+    color: var(--text-muted);
+    margin: 2px 0 5px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .mini-fuel {
+    width: 100%;
+    height: 4px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.12);
+    overflow: hidden;
+  }
+  .mini-fuel > div {
+    height: 100%;
+    border-radius: 999px;
+    transition: width 0.15s linear;
+  }
+
+  .dpad {
+    display: grid;
+    grid-template-columns: repeat(3, 48px);
+    grid-template-rows: repeat(2, 48px);
+    gap: 6px;
+    flex: 0 0 auto;
+  }
+  .dpad-btn {
+    border: 1px solid var(--border-soft);
+    background: var(--bg-card);
+    color: var(--cream);
+    border-radius: 14px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+    transition: transform 0.08s ease, background 0.1s ease, border-color 0.1s ease;
+    padding: 0;
+  }
+  .dpad-btn:active, .dpad-btn.pressed {
+    transform: scale(0.91);
+    background: rgba(246, 223, 155, 0.28);
+    border-color: var(--butter);
+  }
+  .dpad-up { grid-column: 2; grid-row: 1; }
+  .dpad-left { grid-column: 1; grid-row: 2; }
+  .dpad-down { grid-column: 2; grid-row: 2; }
+  .dpad-right { grid-column: 3; grid-row: 2; }
+
+  /* Modals */
+  .modal-backdrop {
+    position: fixed;
+    inset: 0;
+    background: rgba(14, 17, 30, 0.72);
+    backdrop-filter: blur(6px);
+    -webkit-backdrop-filter: blur(6px);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 16px;
+    z-index: 30;
+  }
+  .modal-backdrop.hidden { display: none; }
+
+  .modal-card {
+    width: 100%;
+    max-width: 600px;
+    max-height: 86vh;
+    overflow-y: auto;
+    padding: 20px;
+    border-radius: 24px;
+    background: var(--bg-card-solid);
+    border: 1px solid var(--border-soft);
+    box-shadow: 0 22px 64px rgba(0, 0, 0, 0.48);
+  }
+  .modal-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 12px;
+  }
+  .modal-title {
+    font-size: 18px;
+    font-weight: 700;
+    color: var(--cream);
+  }
+
+  .tab-row {
+    display: flex;
+    gap: 8px;
+    margin-bottom: 14px;
+  }
+  .tab-btn {
+    flex: 1;
+    border: 1px solid var(--border-soft);
+    background: rgba(24, 29, 46, 0.65);
+    color: var(--text-muted);
+    padding: 9px 12px;
+    border-radius: 12px;
+    font-size: 13px;
+    font-weight: 700;
+    cursor: pointer;
+    transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+  }
+  .tab-btn.active {
+    background: rgba(56, 65, 98, 0.95);
+    color: var(--cream);
+    border-color: var(--butter);
+  }
+
+  .name-input-row {
+    display: flex;
+    gap: 8px;
+    margin-bottom: 14px;
+    align-items: center;
+  }
+  .name-input {
+    flex: 1;
+    padding: 10px 14px;
+    border-radius: 12px;
+    border: 1px solid var(--border-soft);
+    background: rgba(18, 22, 36, 0.72);
+    color: var(--cream);
+    font-size: 14px;
+    outline: none;
+  }
+  .name-input:focus { border-color: var(--butter); }
+
+  .ship-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+    gap: 10px;
+  }
+  .build-card {
+    padding: 14px;
+    border-radius: 18px;
+    border: 1px solid var(--border-soft);
+    background: rgba(24, 29, 46, 0.76);
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: 10px;
+  }
+  .build-card h4 {
+    margin: 0 0 4px;
+    font-size: 14px;
+    color: var(--cream);
+    display: flex;
+    align-items: center;
+    gap: 7px;
+  }
+  .build-card p {
+    margin: 0;
+    font-size: 11.5px;
+    line-height: 1.42;
+    color: var(--text-muted);
+  }
+  .build-stats {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    font-size: 10.5px;
+    color: var(--cream);
+  }
+  .build-stats span {
+    background: rgba(255, 255, 255, 0.08);
+    padding: 3px 8px;
+    border-radius: 999px;
+  }
+
+  .toast {
+    position: fixed;
+    top: 72px;
+    left: 50%;
+    transform: translateX(-50%);
+    padding: 9px 18px;
+    border-radius: 999px;
+    background: rgba(37, 43, 68, 0.95);
+    border: 1px solid var(--mint);
+    color: var(--cream);
+    font-size: 13px;
+    font-weight: 600;
+    z-index: 40;
+    pointer-events: none;
+    transition: opacity 0.24s ease, transform 0.24s ease;
+    max-width: 90vw;
+    text-align: center;
+  }
+  .toast.hidden {
+    opacity: 0;
+    transform: translateX(-50%) translateY(-8px);
+  }
+
+  @media (max-width: 640px) {
+    .bottom-dock {
+      flex-direction: column-reverse;
+      align-items: stretch;
+    }
+    .dpad { align-self: center; }
+    .brand-title { font-size: 12px; }
+  }
+</style>
+</head>
+<body>
+
+<canvas id="gameCanvas"></canvas>
+
+<div class="hud-layer">
+  <div>
+    <div class="top-bar">
+      <div class="brand-pill glass pointer-auto">
+        <div class="brand-dot"></div>
+        <div class="brand-title">SOLSTICE</div>
+      </div>
+
+      <div class="stats-row pointer-auto">
+        <div class="stat-pill glass" title="Star Gems stored on Earth">
+          <svg class="svg-ico" viewBox="0 0 16 16" fill="none"><polygon points="8,1.5 13.8,6.2 8,14.5 2.2,6.2" fill="#f6df9b" stroke="#f7ead9" stroke-width="0.9"/></svg>
+          <span class="val" id="statGems">16</span>
+          <span class="lbl">gems</span>
+        </div>
+        <div class="stat-pill glass" title="Worlds Discovered">
+          <svg class="svg-ico" viewBox="0 0 16 16" fill="none"><circle cx="8" cy="8" r="5.5" stroke="#89d2d8" stroke-width="1.5"/><circle cx="8" cy="8" r="2" fill="#89d2d8"/></svg>
+          <span class="val" id="statScouted">0/5</span>
+          <span class="lbl">worlds</span>
+        </div>
+        <div class="stat-pill glass" title="Space Stations Built">
+          <svg class="svg-ico" viewBox="0 0 16 16" fill="none"><rect x="2" y="6" width="12" height="4" rx="2" fill="#89d2d8"/><circle cx="8" cy="8" r="3" fill="#f7ead9"/></svg>
+          <span class="val" id="statStations">0</span>
+          <span class="lbl">stations</span>
+        </div>
+        <div class="stat-pill glass" title="Colonists Settled">
+          <svg class="svg-ico" viewBox="0 0 16 16" fill="none"><circle cx="8" cy="5.2" r="2.6" fill="#b2b8f5"/><path d="M3.2 13.4c0-2.5 2.15-4.2 4.8-4.2s4.8 1.7 4.8 4.2" stroke="#b2b8f5" stroke-width="1.8" stroke-linecap="round"/></svg>
+          <span class="val" id="statPop">0</span>
+          <span class="lbl">settled</span>
+        </div>
+        <button class="icon-btn" id="btnMute" title="Toggle Sound" aria-label="Toggle Sound"></button>
+      </div>
+    </div>
+
+    <div class="prompt-wrap">
+      <div class="prompt-pill hidden" id="promptBanner"></div>
+    </div>
+  </div>
+
+  <div class="lower-stack">
+    <div class="action-area">
+      <div class="active-ship-card glass pointer-auto" id="mapShipInfo" style="display:none;">
+        <strong id="mapShipName" style="color:var(--cream);">Pebble</strong>
+        <span id="mapShipType" style="color:var(--text-muted);">Scout</span>
+        <span id="mapShipFuel" style="color:var(--mint);">Fuel 100%</span>
+        <span id="mapShipCargo" style="color:var(--butter);">Gems 0/4</span>
+        <span class="cargo-strip" id="mapCargoStrip"></span>
+      </div>
+
+      <div class="surface-actions pointer-auto" id="mapContextButtons" style="display:none;">
+        <button class="pill-btn mint" id="btnLand" style="display:none;">
+          <span id="btnLandIcon"></span>
+          <span id="landTargetLabel">LAND ON PLANET</span>
+        </button>
+        <button class="pill-btn teal" id="btnMapRefuel" style="display:none;">
+          <span id="btnRefuelIcon"></span>
+          <span>REFUEL FROM <span id="tankerTargetName">TANKER</span></span>
+        </button>
+        <button class="pill-btn amber" id="btnDeployStation" style="display:none;">
+          <span id="btnStationIcon"></span>
+          <span>DEPLOY STATION</span>
+        </button>
+      </div>
+
+      <div class="surface-actions pointer-auto" id="surfaceActions" style="display:none;"></div>
+    </div>
+
+    <div class="bottom-dock">
+      <div class="fleet-bar glass pointer-auto" id="fleetBar"></div>
+
+      <div class="dpad pointer-auto" id="dpad">
+        <button class="dpad-btn dpad-up" data-dir="up" aria-label="Forward">
+          <svg class="svg-ico lg" viewBox="0 0 16 16" fill="none"><polygon points="8,3 13.2,12 2.8,12" fill="currentColor"/></svg>
+        </button>
+        <button class="dpad-btn dpad-left" data-dir="left" aria-label="Turn Left">
+          <svg class="svg-ico lg" viewBox="0 0 16 16" fill="none"><polygon points="3,8 12,2.8 12,13.2" fill="currentColor"/></svg>
+        </button>
+        <button class="dpad-btn dpad-down" data-dir="down" aria-label="Reverse">
+          <svg class="svg-ico lg" viewBox="0 0 16 16" fill="none"><polygon points="8,13 2.8,4 13.2,4" fill="currentColor"/></svg>
+        </button>
+        <button class="dpad-btn dpad-right" data-dir="right" aria-label="Turn Right">
+          <svg class="svg-ico lg" viewBox="0 0 16 16" fill="none"><polygon points="13,8 4,2.8 4,13.2" fill="currentColor"/></svg>
+        </button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- 2-Tab Shipyard Modal -->
+<div class="modal-backdrop hidden" id="buildModal">
+  <div class="modal-card pointer-auto">
+    <div class="modal-header">
+      <div class="modal-title" id="shipyardTitle">Earth Spaceport Shipyard</div>
+      <button class="icon-btn" id="btnCloseBuild" aria-label="Close Shipyard">
+        <svg class="svg-ico" viewBox="0 0 16 16" fill="none"><path d="M4 4l8 8M12 4l-8 8" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+      </button>
+    </div>
+
+    <div class="tab-row">
+      <button class="tab-btn active" id="tabShips">Ships</button>
+      <button class="tab-btn" id="tabModules">Modules &amp; Kits</button>
+    </div>
+
+    <div id="tabShipsContent">
+      <div class="name-input-row">
+        <input type="text" class="name-input" id="shipNameInput" maxlength="16" placeholder="Name your new ship" />
+        <button class="pill-btn ghost" id="btnRandomName" style="padding:9px 14px;">
+          <svg class="svg-ico" viewBox="0 0 16 16" fill="none"><path d="M12.5 7A4.6 4.6 0 1 0 12 10.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><polygon points="13,3.5 13,7.5 9.2,7.2" fill="currentColor"/></svg>
+          <span>Random</span>
+        </button>
+      </div>
+      <div class="ship-grid" id="shipBuildGrid"></div>
+    </div>
+
+    <div id="tabModulesContent" style="display:none;">
+      <p style="font-size:12px;color:var(--text-muted);margin:0 0 12px;line-height:1.45;" id="moduleTabHint">
+        Dock a <strong>Supply</strong> ship to load kits into its 3 cargo slots.
+      </p>
+      <div class="ship-grid" id="moduleBuildGrid"></div>
+    </div>
+  </div>
+</div>
+
+<div class="toast hidden" id="toast"></div>
+
+<script>
+(() => {
+  'use strict';
+
+  // ==================== INLINE SVG VECTOR ICONS (Zero Emojis) ====================
+  const ICONS = {
+    gem: (c) => '<svg class="svg-ico" viewBox="0 0 16 16" fill="none"><polygon points="8,1.5 13.5,6.2 8,14.5 2.5,6.2" fill="' + c + '"/></svg>',
+    fuel: (c) => '<svg class="svg-ico" viewBox="0 0 16 16" fill="none"><path d="M8 1.8C6 5 3.6 7.4 3.6 10a4.4 4.4 0 0 0 8.8 0C12.4 7.4 10 5 8 1.8Z" fill="' + c + '"/></svg>',
+    hab: (c) => '<svg class="svg-ico" viewBox="0 0 16 16" fill="none"><path d="M2.5 13V8.5a5.5 5.5 0 0 1 11 0V13H2.5Z" fill="' + c + '"/></svg>',
+    crate: (c) => '<svg class="svg-ico" viewBox="0 0 16 16" fill="none"><rect x="2.5" y="3.5" width="11" height="9" rx="2" fill="' + c + '"/><path d="M2.5 7h11M8 3.5v9" stroke="#1e2235" stroke-width="1.3"/></svg>',
+    station: (c) => '<svg class="svg-ico" viewBox="0 0 16 16" fill="none"><rect x="1.8" y="6" width="12.4" height="4" rx="2" fill="' + c + '"/><circle cx="8" cy="8" r="3" fill="#f7ead9"/></svg>',
+    pop: (c) => '<svg class="svg-ico" viewBox="0 0 16 16" fill="none"><circle cx="8" cy="5.2" r="2.6" fill="' + c + '"/><path d="M3.2 13.4c0-2.5 2.15-4.2 4.8-4.2s4.8 1.7 4.8 4.2" stroke="' + c + '" stroke-width="1.8" stroke-linecap="round"/></svg>',
+    launch: (c) => '<svg class="svg-ico" viewBox="0 0 16 16" fill="none"><polygon points="8,2 13,12 8,9.8 3,12" fill="' + c + '"/></svg>',
+    land: (c) => '<svg class="svg-ico" viewBox="0 0 16 16" fill="none"><path d="M8 2.5v7.5M5 7.5l3 3 3-3M3 13h10" stroke="' + c + '" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+    wrench: (c) => '<svg class="svg-ico" viewBox="0 0 16 16" fill="none"><path d="M10.8 2.4a3.4 3.4 0 0 0-3.7 4.4L3 10.9a1.4 1.4 0 1 0 2 2l4.1-4.1a3.4 3.4 0 0 0 4.4-3.7L11.2 7.4 8.6 4.8l2.2-2.4Z" fill="' + c + '"/></svg>',
+    scout: (c) => '<svg class="svg-ico" viewBox="0 0 16 16" fill="none"><polygon points="14,8 3,3 5.2,8 3,13" fill="' + c + '"/></svg>',
+    supply: (c) => '<svg class="svg-ico" viewBox="0 0 16 16" fill="none"><rect x="2" y="4" width="10" height="8" rx="2.5" fill="' + c + '"/><polygon points="12,5.5 15,8 12,10.5" fill="#f7ead9"/></svg>',
+    transport: (c) => '<svg class="svg-ico" viewBox="0 0 16 16" fill="none"><ellipse cx="8" cy="8" rx="6.2" ry="4" fill="' + c + '"/><rect x="5" y="7" width="1.8" height="2" rx="0.4" fill="#1e2235"/><rect x="7.4" y="7" width="1.8" height="2" rx="0.4" fill="#1e2235"/><rect x="9.8" y="7" width="1.8" height="2" rx="0.4" fill="#1e2235"/></svg>',
+    tanker: (c) => '<svg class="svg-ico" viewBox="0 0 16 16" fill="none"><rect x="1.8" y="5" width="9" height="6" rx="2.2" fill="' + c + '"/><circle cx="11.2" cy="8" r="3" fill="#f7ead9"/><circle cx="11.2" cy="8" r="1.2" fill="#1e2235"/></svg>',
+    sail: (c) => '<svg class="svg-ico" viewBox="0 0 16 16" fill="none"><path d="M13 8L3 2.5 5.5 8 3 13.5 13 8Z" fill="' + c + '"/><circle cx="8" cy="8" r="1.8" fill="#1e2235"/></svg>',
+    check: (c) => '<svg class="svg-ico" viewBox="0 0 16 16" fill="none"><path d="M3 8.5l3.2 3.2L13 4.8" stroke="' + c + '" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+    soundOn: '<svg class="svg-ico lg" viewBox="0 0 16 16" fill="none"><path d="M3 6h2.6L9.5 3v10L5.6 10H3V6Z" fill="currentColor"/><path d="M11.6 5.4a3.8 3.8 0 0 1 0 5.2" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>',
+    soundOff: '<svg class="svg-ico lg" viewBox="0 0 16 16" fill="none"><path d="M3 6h2.6L9.5 3v10L5.6 10H3V6Z" fill="currentColor" fill-opacity="0.45"/><path d="M11.2 5.8l3.2 4.4M14.4 5.8l-3.2 4.4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>'
+  };
+
+  // ==================== WEB AUDIO API SYNTH ====================
+  const AudioFX = {
+    ctx: null,
+    muted: false,
+    init() {
+      try {
+        if (!this.ctx) {
+          const AC = window.AudioContext || window.webkitAudioContext;
+          if (AC) this.ctx = new AC();
+        }
+        if (this.ctx && this.ctx.state === 'suspended') this.ctx.resume().catch(() => {});
+      } catch (e) {}
+    },
+    tone(freq, dur, type, vol, delay) {
+      if (this.muted || !this.ctx) return;
+      try {
+        const now = this.ctx.currentTime + (delay || 0);
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = type || 'sine';
+        osc.frequency.setValueAtTime(freq, now);
+        gain.gain.setValueAtTime(0.0001, now);
+        gain.gain.exponentialRampToValueAtTime(vol || 0.065, now + 0.02);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + (dur || 0.18));
+        osc.connect(gain);
+        gain.connect(this.ctx.destination);
+        osc.start(now);
+        osc.stop(now + (dur || 0.18) + 0.04);
+      } catch (e) {}
+    },
+    click() { this.init(); this.tone(420, 0.07, 'sine', 0.04, 0); },
+    gem(c) {
+      this.init();
+      const b = 523.25 * Math.pow(1.06, (c || 0) % 8);
+      this.tone(b, 0.2, 'sine', 0.07, 0);
+      this.tone(b * 1.5, 0.24, 'triangle', 0.032, 0.04);
+    },
+    launch() { this.init(); this.tone(190, 0.28, 'sine', 0.055, 0); this.tone(320, 0.3, 'triangle', 0.035, 0.06); },
+    discover() {
+      this.init();
+      this.tone(392, 0.42, 'sine', 0.06, 0);
+      this.tone(493.88, 0.48, 'sine', 0.055, 0.1);
+      this.tone(587.33, 0.62, 'sine', 0.055, 0.2);
+      this.tone(783.99, 0.72, 'triangle', 0.04, 0.3);
+    },
+    hab() { this.init(); this.tone(330, 0.14, 'sine', 0.065, 0); this.tone(495, 0.2, 'sine', 0.045, 0.05); },
+    refuel() { this.init(); this.tone(293.66, 0.16, 'sine', 0.05, 0); this.tone(440, 0.24, 'sine', 0.045, 0.09); },
+    supplyChime() { this.init(); this.tone(440, 0.28, 'sine', 0.04, 0); this.tone(349.23, 0.36, 'sine', 0.035, 0.14); },
+    mysteryChime() {
+      this.init();
+      const notes = [659.25, 783.99, 987.77, 1174.66];
+      const n = notes[Math.floor(Math.random() * notes.length)];
+      this.tone(n, 1.0, 'sine', 0.032, 0);
+      this.tone(n * 1.5, 1.2, 'sine', 0.018, 0.22);
+    }
+  };
+
+  // ==================== SHIP & MODULE DEFINITIONS (Phase 2: 5 Roles) ====================
+  const SHIP_TYPES = {
+    scout: {
+      id: 'scout', label: 'Scout', color: '#f6df9b',
+      desc: 'Fast explorer required to reveal unknown worlds. Small tank—outer rim takes staged support.',
+      speed: 265, turnSpeed: 3.1, maxFuel: 56, fuelBurn: 4.5, cargoCap: 4, baseCost: 0
+    },
+    supply: {
+      id: 'supply', label: 'Supply', color: '#9ee0c9',
+      desc: 'Versatile hauler with 3 cargo slots for Hab Modules, Station Kits, Supply Packs, and Star Gems.',
+      speed: 158, turnSpeed: 2.0, maxFuel: 68, fuelBurn: 2.5, cargoCap: 12, slotCap: 3, baseCost: 14
+    },
+    transport: {
+      id: 'transport', label: 'Transport', color: '#b2b8f5',
+      desc: 'Balanced shuttle for ferrying colonists from Earth to planets with habitats.',
+      speed: 184, turnSpeed: 2.3, maxFuel: 62, fuelBurn: 2.4, cargoCap: 10, baseCost: 16
+    },
+    tanker: {
+      id: 'tanker', label: 'Tanker', color: '#89d2d8',
+      desc: 'Mobile deep-space pit stop. Park anywhere to refill nearby or stranded ships.',
+      speed: 164, turnSpeed: 2.0, maxFuel: 56, fuelBurn: 1.8, cargoCap: 0, reserveMax: 440, baseCost: 18
+    },
+    sail: {
+      id: 'sail', label: 'Solar Sail', color: '#d8b4f8',
+      desc: 'Interstellar glider unlocked after finding the first hidden system. Recharges gently in starlight.',
+      speed: 310, turnSpeed: 2.7, maxFuel: 160, fuelBurn: 0.75, cargoCap: 6, baseCost: 28, unlockRequired: true
+    }
+  };
+
+  const MODULE_ITEMS = [
+    { id: 'hab', label: 'Hab Module', color: '#f2b5c4', cost: 6, icon: 'hab', desc: 'Place on a revealed planet surface. Auto-connects and stacks up to 3 stories.' },
+    { id: 'supply_pack', label: 'Supply Pack', color: '#f5b971', cost: 4, icon: 'crate', desc: 'Care package for colonized worlds showing an amber supply glow.' },
+    { id: 'station_core', label: 'Station Core', color: '#89d2d8', cost: 14, icon: 'station', desc: 'Deploy anywhere in deep space to create a dockable manmade planet.' },
+    { id: 'station_fuel', label: 'Refuel Tank Module', color: '#9ee0c9', cost: 8, icon: 'fuel', desc: 'Add to a Space Station to expand its fuel reserve.' },
+    { id: 'station_depot', label: 'Resource Depot Module', color: '#f6df9b', cost: 10, icon: 'gem', desc: 'Add to a Space Station to deposit Star Gems without flying back to Earth.' },
+    { id: 'station_hub', label: 'Supply Hub Module', color: '#f2b5c4', cost: 12, icon: 'wrench', desc: 'Add to a Space Station to open the Shipyard and load Supply Packs remotely.' }
+  ];
+
+  const CUTE_NAMES = [
+    'Pebble', 'Bumble', 'Puffin', 'Sprout', 'Clover', 'Nimbus', 'Mochi', 'Pip',
+    'Lumen', 'Wisp', 'Truffle', 'Breeze', 'Comet', 'Daisy', 'Maple', 'Kite',
+    'Aether', 'Juniper', 'Marigold', 'Sora', 'Sunpetal', 'Driftglass', 'Lyra', 'Echo'
+  ];
+
+  const STATION_NAMES = [
+    'Outpost Mint', 'Waypoint Lyra', 'Dock Clover', 'Harbor Wisp', 'Station Pebble', 'Beacon Sol'
+  ];
+
+  const MAX_STACK = 3;
+  const OUTER_RIM_DIST = 3250;
+  const NEXT_SYSTEM_STEP = 4200;
+
+  const state = {
+    view: 'surface',
+    earthGems: 16,
+    ships: [],
+    activeShipId: null,
+    planets: [],
+    stations: [],
+    particles: [],
+    floatingTexts: [],
+    stars: [],
+    keys: { up: false, down: false, left: false, right: false },
+    camera: { x: 0, y: 0 },
+    systemsDiscovered: 0,
+    nextSystemDist: 6000,
+    solarSailUnlocked: false,
+    outerGlow: 0,
+    lastChimeAt: 0,
+    gemCombo: 0,
+    lastGemAt: 0,
+    time: 0,
+    shipCounter: 0,
+    stationCounter: 0,
+    activeTab: 'ships',
+    prompts: {
+      landedEarth: false,
+      firstMap: false,
+      firstHarvest: false,
+      firstSupply: false,
+      deepSpaceWarn: false
+    }
+  };
+
+  function el(id) { return document.getElementById(id); }
+
+  function randomName(pool) {
+    const src = pool || CUTE_NAMES;
+    const used = {};
+    for (let i = 0; i < state.ships.length; i++) used[state.ships[i].name] = true;
+    for (let i = 0; i < state.stations.length; i++) used[state.stations[i].name] = true;
+    const free = src.filter(n => !used[n]);
+    if (free.length > 0) return free[Math.floor(Math.random() * free.length)];
+    return 'Voyager ' + (state.ships.length + state.stations.length + 1);
+  }
+
+  function getBody(id) {
+    for (let i = 0; i < state.planets.length; i++) if (state.planets[i].id === id) return state.planets[i];
+    for (let i = 0; i < state.stations.length; i++) if (state.stations[i].id === id) return state.stations[i];
+    return null;
+  }
+
+  function getActiveShip() {
+    for (let i = 0; i < state.ships.length; i++) if (state.ships[i].id === state.activeShipId) return state.ships[i];
+    return state.ships[0] || null;
+  }
+
+  function getShipCost(typeId) {
+    const def = SHIP_TYPES[typeId];
+    const owned = state.ships.filter(s => s.type === typeId).length;
+    if (typeId === 'scout') return 8 + Math.max(0, owned - 1) * 6;
+    return def.baseCost + owned * 7;
+  }
+
+  function habCapacity(hab) { return hab.level === 0 ? 2 : hab.level === 1 ? 3 : 4; }
+  function getTotalHabCapacity(p) {
+    let s = 0;
+    for (let i = 0; i < p.habs.length; i++) s += habCapacity(p.habs[i]);
+    return s;
+  }
+  function getMaxHabSlots(p) { return p.groundSlots * MAX_STACK; }
+  function getFreeColonistBeds(p) { return Math.max(0, getTotalHabCapacity(p) - p.pop); }
+
+  function seedPlanetNodes(p) {
+    if (p.isEarth || p.isStation) return;
+    p.nodes = [];
+    const count = 4;
+    for (let i = 0; i < count; i++) {
+      p.nodes.push({
+        angle: -0.68 + (i / (count - 1)) * 1.36 + (i % 2 === 0 ? -0.04 : 0.04),
+        available: true,
+        regrowTimer: 0,
+        size: 0.9 + (i % 2) * 0.24,
+        pulse: Math.random() * Math.PI * 2
+      });
+    }
+  }
+
+  // ==================== HAND-CRAFTED HOME SYSTEM (Wider Outer Orbits) ====================
+  function createPlanets() {
+    state.planets = [
+      {
+        id: 'earth', name: 'Earth', isEarth: true, isStation: false, secret: false, hasRing: false,
+        x: 0, y: 0, radius: 58, ringRadius: 142,
+        color: '#89d2d8', accent: '#9ee0c9', skyTop: '#243554', skyBot: '#4d7ea8',
+        ground: '#7bc4a8', groundDark: '#5ca388',
+        discovered: true, groundSlots: 0, habs: [], pop: 0, gemColor: '#f6df9b', gemValue: 1,
+        nodes: [], needsSupply: false, supplyTimer: 0
+      },
+      {
+        id: 'corala', name: 'Corala', isEarth: false, isStation: false, secret: false, hasRing: false,
+        x: 470, y: -220, radius: 38, ringRadius: 112,
+        color: '#f2b5c4', accent: '#f6c2a0', skyTop: '#3a2d4c', skyBot: '#8c5d7c',
+        ground: '#e39cb0', groundDark: '#c47b90',
+        discovered: false, groundSlots: 5, habs: [], pop: 0, gemColor: '#ffe0a3', gemValue: 2,
+        nodes: [], needsSupply: false, supplyTimer: 55
+      },
+      {
+        id: 'mintra', name: 'Mintra', isEarth: false, isStation: false, secret: false, hasRing: false,
+        x: -960, y: 620, radius: 44, ringRadius: 118,
+        color: '#9ee0c9', accent: '#89d2d8', skyTop: '#1f3642', skyBot: '#3f7b7a',
+        ground: '#7ec9b0', groundDark: '#5da68e',
+        discovered: false, groundSlots: 5, habs: [], pop: 0, gemColor: '#c2f7ff', gemValue: 2,
+        nodes: [], needsSupply: false, supplyTimer: 60
+      },
+      {
+        id: 'solis', name: 'Solis IV', isEarth: false, isStation: false, secret: false, hasRing: false,
+        x: 1320, y: 690, radius: 48, ringRadius: 126,
+        color: '#f6df9b', accent: '#f6c2a0', skyTop: '#3c313f', skyBot: '#a87d63',
+        ground: '#e8c486', groundDark: '#c7a063',
+        discovered: false, groundSlots: 6, habs: [], pop: 0, gemColor: '#ffd1dc', gemValue: 3,
+        nodes: [], needsSupply: false, supplyTimer: 65
+      },
+      {
+        id: 'vesper', name: 'Vesper', isEarth: false, isStation: false, secret: false, hasRing: false,
+        x: -2220, y: -950, radius: 44, ringRadius: 120,
+        color: '#b2b8f5', accent: '#f2b5c4', skyTop: '#232645', skyBot: '#575896',
+        ground: '#959ce0', groundDark: '#737ac0',
+        discovered: false, groundSlots: 5, habs: [], pop: 0, gemColor: '#9ee0c9', gemValue: 4,
+        nodes: [], needsSupply: false, supplyTimer: 70
+      },
+      {
+        id: 'halcyon', name: 'Halcyon', isEarth: false, isStation: false, secret: false, hasRing: true,
+        x: 540, y: -3050, radius: 50, ringRadius: 132,
+        color: '#f6c2a0', accent: '#f6df9b', skyTop: '#382a3d', skyBot: '#94626c',
+        ground: '#e5a985', groundDark: '#c48664',
+        discovered: false, groundSlots: 6, habs: [], pop: 0, gemColor: '#d0d5ff', gemValue: 4,
+        nodes: [], needsSupply: false, supplyTimer: 70
+      }
+    ];
+    for (let i = 0; i < state.planets.length; i++) seedPlanetNodes(state.planets[i]);
+  }
+
+  // ==================== PROCEDURAL EXTRA-SOLAR SYSTEMS ====================
+  const PROC_PREFIX = ['Luma', 'Iris', 'Aurora', 'Nova', 'Cael', 'Vela', 'Opal', 'Sable', 'Mira', 'Zeph'];
+  const PROC_SUFFIX = ['Glow', 'Drift', 'Bloom', 'Mist', 'Halo', 'Vale', 'Reach', 'Song', 'Crest'];
+  const PROC_PALETTES = [
+    { color: '#9cf5e0', accent: '#d8b4f8', skyTop: '#162b3d', skyBot: '#2f6d7d', ground: '#6cd9c2', groundDark: '#47b09a', gem: '#f9e396' },
+    { color: '#e6b8f5', accent: '#9ee0c9', skyTop: '#241c3d', skyBot: '#61428a', ground: '#c796db', groundDark: '#a06fb5', gem: '#9cf5e0' },
+    { color: '#ffdfba', accent: '#9cf5e0', skyTop: '#1f2e3b', skyBot: '#467a7e', ground: '#f0c49a', groundDark: '#cf9e72', gem: '#f7b7d2' },
+    { color: '#a8d8ff', accent: '#f2b5c4', skyTop: '#1a2840', skyBot: '#486b99', ground: '#85b8e3', groundDark: '#6193bf', gem: '#f6df9b' }
+  ];
+
+  function spawnProceduralSystem(ship) {
+    state.systemsDiscovered++;
+    const dirAngle = Math.hypot(ship.x, ship.y) > 1 ? Math.atan2(ship.y, ship.x) : ship.angle;
+    const dist = Math.hypot(ship.x, ship.y) + 420;
+    const cx = Math.cos(dirAngle) * dist;
+    const cy = Math.sin(dirAngle) * dist;
+    const perp = dirAngle + Math.PI * 0.5;
+    const worldCount = 3;
+
+    for (let i = 0; i < worldCount; i++) {
+      const pal = PROC_PALETTES[(state.systemsDiscovered + i) % PROC_PALETTES.length];
+      const offsetPerp = (i - 1) * 340 + (Math.random() - 0.5) * 90;
+      const offsetFwd = i * 160 + (Math.random() - 0.5) * 80;
+      const nm = PROC_PREFIX[(state.systemsDiscovered * 3 + i) % PROC_PREFIX.length] + ' ' + PROC_SUFFIX[(i + state.systemsDiscovered) % PROC_SUFFIX.length];
+      const p = {
+        id: 'exo_' + state.systemsDiscovered + '_' + i,
+        name: nm,
+        isEarth: false, isStation: false, secret: true, hasRing: i % 2 === 0,
+        x: cx + Math.cos(perp) * offsetPerp + Math.cos(dirAngle) * offsetFwd,
+        y: cy + Math.sin(perp) * offsetPerp + Math.sin(dirAngle) * offsetFwd,
+        radius: 42 + (i % 2) * 8, ringRadius: 122 + (i % 2) * 10,
+        color: pal.color, accent: pal.accent, skyTop: pal.skyTop, skyBot: pal.skyBot,
+        ground: pal.ground, groundDark: pal.groundDark,
+        discovered: false, groundSlots: 5 + (i % 2), habs: [], pop: 0,
+        gemColor: pal.gem, gemValue: 5 + state.systemsDiscovered,
+        nodes: [], needsSupply: false, supplyTimer: 75
+      };
+      seedPlanetNodes(p);
+      state.planets.push(p);
+    }
+
+    if (!state.solarSailUnlocked) {
+      state.solarSailUnlocked = true;
+      showToast('Extra-solar system discovered. Solar Sail unlocked in Shipyard.', 4800);
+    } else {
+      showToast('System ' + state.systemsDiscovered + ' drifts into view ahead.', 3800);
+    }
+    AudioFX.discover();
+    state.nextSystemDist += NEXT_SYSTEM_STEP;
+  }
+
+  function createStars() {
+    state.stars = [];
+    for (let i = 0; i < 240; i++) {
+      state.stars.push({
+        x: (Math.random() - 0.5) * 4200,
+        y: (Math.random() - 0.5) * 4200,
+        r: 0.8 + Math.random() * 1.9,
+        alpha: 0.25 + Math.random() * 0.65,
+        depth: 0.25 + Math.random() * 0.65,
+        twinkle: Math.random() * Math.PI * 2
+      });
+    }
+  }
+
+  function addShip(typeId, name, bodyId) {
+    const def = SHIP_TYPES[typeId];
+    state.shipCounter++;
+    const b = getBody(bodyId || 'earth');
+    const ship = {
+      id: 'ship_' + state.shipCounter,
+      type: typeId,
+      name: name || randomName(CUTE_NAMES),
+      x: b ? b.x : 0,
+      y: b ? b.y : 0,
+      vx: 0, vy: 0,
+      angle: -Math.PI / 2,
+      fuel: def.maxFuel,
+      cargo: 0,
+      slots: typeId === 'supply' ? [] : null,
+      reserveFuel: typeId === 'tanker' ? def.reserveMax : 0,
+      landedOn: bodyId || 'earth',
+      stranded: false
+    };
+    state.ships.push(ship);
+    state.activeShipId = ship.id;
+    return ship;
+  }
+
+  function deployStation(ship) {
+    if (!ship.slots) return;
+    const idx = ship.slots.indexOf('station_core');
+    if (idx === -1) return;
+    ship.slots.splice(idx, 1);
+    state.stationCounter++;
+    const st = {
+      id: 'station_' + state.stationCounter,
+      name: randomName(STATION_NAMES),
+      isEarth: false, isStation: true, discovered: true,
+      x: ship.x, y: ship.y,
+      radius: 34, ringRadius: 120,
+      color: '#89d2d8', accent: '#f7ead9',
+      skyTop: '#1d263e', skyBot: '#334c6e',
+      ground: '#7f98b8', groundDark: '#5b7290',
+      modules: ['core'],
+      fuelReserve: 260,
+      fuelMax: 260,
+      habs: [], pop: 0, groundSlots: 0, nodes: []
+    };
+    state.stations.push(st);
+    AudioFX.discover();
+    spawnBurst(st.x, st.y, '#89d2d8', 18);
+    showToast(st.name + ' deployed. Fly inside its ring to Dock.', 3600);
+    syncUI();
+  }
+
+  // ==================== CANVAS SETUP ====================
+  const canvas = el('gameCanvas');
+  const ctx = canvas.getContext('2d');
+  let W = 1, H = 1, DPR = 1;
+
+  function resize() {
+    const vw = window.innerWidth || document.documentElement.clientWidth || 320;
+    const vh = window.innerHeight || document.documentElement.clientHeight || 480;
+    DPR = Math.min(window.devicePixelRatio || 1, 2);
+    W = Math.max(1, vw);
+    H = Math.max(1, vh);
+    canvas.width = Math.floor(W * DPR);
+    canvas.height = Math.floor(H * DPR);
+    ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  }
+  window.addEventListener('resize', resize);
+  resize();
+
+  // ==================== UI HELPERS ====================
+  let toastTimer = null;
+  function showToast(msg, dur) {
+    const t = el('toast');
+    t.textContent = msg;
+    t.classList.remove('hidden');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => t.classList.add('hidden'), dur || 2500);
+  }
+
+  function updatePrompt() {
+    const ship = getActiveShip();
+    if (!ship) return;
+    const banner = el('promptBanner');
+    let msg = '';
+    if (state.view === 'surface' && ship.landedOn) {
+      const b = getBody(ship.landedOn);
+      if (b && b.isEarth && !state.prompts.landedEarth) {
+        msg = 'Launch to explore ? worlds, or open the Shipyard (Ships / Modules & Kits).';
+      } else if (b && !b.isEarth && !b.isStation) {
+        if (b.needsSupply) msg = b.name + ' would love a Supply Pack care package.';
+        else if (!state.prompts.firstHarvest && b.nodes.some(n => n.available)) msg = 'Tap the glowing crystals on the surface to harvest Star Gems.';
+      }
+    } else if (ship.stranded) {
+      msg = ship.name + ' is waiting with low fuel. Send a Tanker or dock at a Space Station.';
+    } else if (!state.prompts.firstMap) {
+      msg = 'Use arrows or WASD to steer toward a ? planet and press LAND.';
+    }
+    if (msg) {
+      banner.textContent = msg;
+      banner.classList.remove('hidden');
+    } else {
+      banner.classList.add('hidden');
+    }
+  }
+
+  function updateTopStats() {
+    el('statGems').textContent = state.earthGems;
+    const scouted = state.planets.filter(p => !p.isEarth && p.discovered).length;
+    const totalW = state.planets.filter(p => !p.isEarth).length;
+    el('statScouted').textContent = scouted + '/' + totalW;
+    el('statStations').textContent = state.stations.length;
+    let pop = 0;
+    for (let i = 0; i < state.planets.length; i++) pop += state.planets[i].pop;
+    el('statPop').textContent = pop;
+  }
+
+  function renderFleetBar() {
+    const bar = el('fleetBar');
+    bar.innerHTML = '';
+    for (let i = 0; i < state.ships.length; i++) {
+      const s = state.ships[i];
+      const def = SHIP_TYPES[s.type];
+      const pct = Math.max(0, Math.min(100, (s.fuel / def.maxFuel) * 100));
+      const b = s.landedOn ? getBody(s.landedOn) : null;
+      const status = b ? 'At ' + b.name : (s.stranded ? 'Waiting (no fuel)' : 'In space');
+
+      const chip = document.createElement('button');
+      chip.className = 'ship-chip' + (s.id === state.activeShipId ? ' active' : '') + (s.stranded ? ' stranded' : '');
+      chip.innerHTML =
+        '<div class="ship-chip-top">' +
+          '<span style="display:inline-flex;align-items:center;gap:5px;">' + ICONS[s.type](def.color) + '<span>' + s.name + '</span></span>' +
+          '<span style="font-size:10px;color:var(--text-muted);">' + def.label + '</span>' +
+        '</div>' +
+        '<div class="ship-chip-sub">' + status + '</div>' +
+        '<div class="mini-fuel"><div style="width:' + pct.toFixed(1) + '%;background:' + ((s.stranded || pct <= 15) ? 'var(--beacon)' : (pct <= 30 ? 'var(--amber)' : def.color)) + ';"></div></div>';
+      chip.addEventListener('click', () => {
+        AudioFX.click();
+        state.activeShipId = s.id;
+        if (s.landedOn) state.view = 'surface';
+        else { state.view = 'map'; state.camera.x = s.x; state.camera.y = s.y; }
+        syncUI();
+      });
+      bar.appendChild(chip);
+    }
+  }
+
+  function renderSurfaceActions() {
+    const wrap = el('surfaceActions');
+    wrap.innerHTML = '';
+    const ship = getActiveShip();
+    if (!ship || !ship.landedOn || state.view !== 'surface') {
+      wrap.style.display = 'none';
+      return;
+    }
+    const b = getBody(ship.landedOn);
+    if (!b) return;
+    const def = SHIP_TYPES[ship.type];
+    wrap.style.display = 'flex';
+
+    const launchBtn = document.createElement('button');
+    launchBtn.className = 'pill-btn butter';
+    launchBtn.innerHTML = ICONS.launch('#1e2235') + '<span>LAUNCH</span>';
+    launchBtn.addEventListener('click', () => launchShip(ship));
+    wrap.appendChild(launchBtn);
+
+    if (b.isEarth) {
+      // Automatic Earth Refuel — subtle Fuel: Full pill instead of a manual Refuel button
+      const fullPill = document.createElement('div');
+      fullPill.className = 'fuel-full-pill';
+      fullPill.innerHTML = ICONS.check('#9ee0c9') + '<span>Fuel: Full</span>';
+      wrap.appendChild(fullPill);
+
+      const buildBtn = document.createElement('button');
+      buildBtn.className = 'pill-btn rose';
+      buildBtn.innerHTML = ICONS.wrench('#1e2235') + '<span>SHIPYARD</span>';
+      buildBtn.addEventListener('click', () => openBuildModal('Earth Spaceport Shipyard'));
+      wrap.appendChild(buildBtn);
+
+      if (ship.type === 'transport' && ship.cargo < def.cargoCap) {
+        const loadBtn = document.createElement('button');
+        loadBtn.className = 'pill-btn periwinkle';
+        loadBtn.innerHTML = ICONS.pop('#1e2235') + '<span>BOARD (' + ship.cargo + '/' + def.cargoCap + ')</span>';
+        loadBtn.addEventListener('click', () => {
+          ship.cargo = def.cargoCap;
+          AudioFX.hab();
+          showToast('Colonists boarded ' + ship.name + '.');
+          syncUI();
+        });
+        wrap.appendChild(loadBtn);
+      }
+    } else if (b.isStation) {
+      // Space Station Docking View Actions
+      if (ship.fuel < def.maxFuel && b.fuelReserve > 0) {
+        const rfBtn = document.createElement('button');
+        rfBtn.className = 'pill-btn teal';
+        rfBtn.innerHTML = ICONS.fuel('#1e2235') + '<span>REFUEL (' + Math.round(b.fuelReserve) + ')</span>';
+        rfBtn.addEventListener('click', () => {
+          const give = Math.min(def.maxFuel - ship.fuel, b.fuelReserve);
+          ship.fuel += give;
+          b.fuelReserve -= give;
+          ship.stranded = false;
+          AudioFX.refuel();
+          showToast('Refueled from ' + b.name + '.');
+          syncUI();
+        });
+        wrap.appendChild(rfBtn);
+      }
+
+      if (b.modules.indexOf('hub') !== -1) {
+        const hubBtn = document.createElement('button');
+        hubBtn.className = 'pill-btn rose';
+        hubBtn.innerHTML = ICONS.wrench('#1e2235') + '<span>SHIPYARD</span>';
+        hubBtn.addEventListener('click', () => openBuildModal(b.name + ' Shipyard'));
+        wrap.appendChild(hubBtn);
+      }
+
+      if (b.modules.indexOf('depot') !== -1 && ship.cargo > 0 && ship.type !== 'transport') {
+        const depBtn = document.createElement('button');
+        depBtn.className = 'pill-btn butter';
+        depBtn.innerHTML = ICONS.gem('#1e2235') + '<span>DEPOSIT ' + ship.cargo + ' GEMS</span>';
+        depBtn.addEventListener('click', () => {
+          state.earthGems += ship.cargo;
+          showToast('Deposited ' + ship.cargo + ' Star Gems via ' + b.name + '.');
+          ship.cargo = 0;
+          AudioFX.gem(3);
+          syncUI();
+        });
+        wrap.appendChild(depBtn);
+      }
+
+      if (ship.type === 'supply' && ship.slots) {
+        const addable = ship.slots.filter(s => s === 'station_fuel' || s === 'station_depot' || s === 'station_hub');
+        if (addable.length > 0) {
+          const mod = addable[0];
+          const snapBtn = document.createElement('button');
+          snapBtn.className = 'pill-btn mint';
+          snapBtn.innerHTML = ICONS.station('#1e2235') + '<span>ATTACH MODULE</span>';
+          snapBtn.addEventListener('click', () => {
+            const idx = ship.slots.indexOf(mod);
+            if (idx === -1) return;
+            ship.slots.splice(idx, 1);
+            if (mod === 'station_fuel') { b.modules.push('fuel'); b.fuelMax += 260; b.fuelReserve += 260; showToast('Refuel Tank attached.'); }
+            if (mod === 'station_depot') { b.modules.push('depot'); showToast('Resource Depot attached.'); }
+            if (mod === 'station_hub') { b.modules.push('hub'); showToast('Supply Hub attached.'); }
+            AudioFX.hab();
+            syncUI();
+          });
+          wrap.appendChild(snapBtn);
+        }
+      }
+    } else {
+      // Planet Surface View Actions
+      if (ship.type === 'supply' && ship.slots) {
+        const habCount = ship.slots.filter(s => s === 'hab').length;
+        if (habCount > 0) {
+          const hBtn = document.createElement('button');
+          hBtn.className = 'pill-btn rose';
+          hBtn.innerHTML = ICONS.hab('#1e2235') + '<span>UNLOAD HAB (' + habCount + ')</span>';
+          hBtn.addEventListener('click', () => deployHab(ship, b));
+          wrap.appendChild(hBtn);
+        }
+        const supCount = ship.slots.filter(s => s === 'supply_pack').length;
+        if (supCount > 0 && b.pop > 0) {
+          const sBtn = document.createElement('button');
+          sBtn.className = 'pill-btn amber';
+          sBtn.innerHTML = ICONS.crate('#1e2235') + '<span>DELIVER SUPPLY (' + supCount + ')</span>';
+          sBtn.addEventListener('click', () => deliverSupply(ship, b));
+          wrap.appendChild(sBtn);
+        }
+      }
+
+      if (ship.type === 'transport' && ship.cargo > 0 && getFreeColonistBeds(b) > 0) {
+        const dropBtn = document.createElement('button');
+        dropBtn.className = 'pill-btn periwinkle';
+        dropBtn.innerHTML = ICONS.pop('#1e2235') + '<span>SETTLE (' + ship.cargo + ')</span>';
+        dropBtn.addEventListener('click', () => deployColonists(ship, b));
+        wrap.appendChild(dropBtn);
+      }
+
+      const localTanker = state.ships.find(s => s.id !== ship.id && s.type === 'tanker' && s.landedOn === b.id && s.reserveFuel > 0);
+      if (localTanker && ship.fuel < def.maxFuel) {
+        const rfBtn = document.createElement('button');
+        rfBtn.className = 'pill-btn teal';
+        rfBtn.innerHTML = ICONS.fuel('#1e2235') + '<span>REFUEL (' + localTanker.name + ')</span>';
+        rfBtn.addEventListener('click', () => transferFuel(localTanker, ship));
+        wrap.appendChild(rfBtn);
+      }
+    }
+  }
+
+  function syncUI() {
+    updateTopStats();
+    renderFleetBar();
+    renderSurfaceActions();
+    updatePrompt();
+
+    const isMap = state.view === 'map';
+    el('dpad').style.display = isMap ? 'grid' : 'none';
+    el('mapShipInfo').style.display = isMap ? 'flex' : 'none';
+    el('mapContextButtons').style.display = isMap ? 'flex' : 'none';
+    if (!isMap) {
+      el('btnLand').style.display = 'none';
+      el('btnMapRefuel').style.display = 'none';
+      el('btnDeployStation').style.display = 'none';
+    }
+  }
+
+  // ==================== 2-TAB SHIPYARD MODAL ====================
+  function openBuildModal(title) {
+    AudioFX.click();
+    el('shipyardTitle').textContent = title || 'Earth Spaceport Shipyard';
+    el('shipNameInput').value = randomName(CUTE_NAMES);
+    switchBuildTab(state.activeTab);
+    el('buildModal').classList.remove('hidden');
+  }
+
+  function switchBuildTab(tab) {
+    state.activeTab = tab;
+    el('tabShips').classList.toggle('active', tab === 'ships');
+    el('tabModules').classList.toggle('active', tab === 'modules');
+    el('tabShipsContent').style.display = tab === 'ships' ? 'block' : 'none';
+    el('tabModulesContent').style.display = tab === 'modules' ? 'block' : 'none';
+    if (tab === 'ships') renderBuildGrid();
+    else renderModuleGrid();
+  }
+
+  function renderBuildGrid() {
+    const grid = el('shipBuildGrid');
+    grid.innerHTML = '';
+    const order = ['scout', 'supply', 'transport', 'tanker', 'sail'];
+    for (let i = 0; i < order.length; i++) {
+      const typeId = order[i];
+      const def = SHIP_TYPES[typeId];
+      if (def.unlockRequired && !state.solarSailUnlocked) continue;
+      const cost = getShipCost(typeId);
+      const canAfford = state.earthGems >= cost;
+      const card = document.createElement('div');
+      card.className = 'build-card';
+      const capLabel = typeId === 'tanker' ? 'Reserve ' + def.reserveMax : (typeId === 'supply' ? '3 Slots + 12 Gems' : 'Cargo ' + def.cargoCap);
+      card.innerHTML =
+        '<div><h4>' + ICONS[typeId](def.color) + '<span>' + def.label + '</span></h4><p>' + def.desc + '</p></div>' +
+        '<div class="build-stats"><span>Fuel ' + def.maxFuel + '</span><span>Speed ' + Math.round(def.speed / 2.5) + '</span><span>' + capLabel + '</span></div>' +
+        '<button class="pill-btn ' + (canAfford ? 'butter' : 'ghost') + '" style="width:100%;justify-content:center;" ' + (canAfford ? '' : 'disabled') + '>' +
+          '<span>Build</span>' + ICONS.gem(canAfford ? '#1e2235' : '#f7ead9') + '<span>' + cost + '</span>' +
+        '</button>';
+
+      card.querySelector('button').addEventListener('click', () => {
+        if (state.earthGems < cost) return;
+        const ship = getActiveShip();
+        const spawnBody = ship && ship.landedOn ? ship.landedOn : 'earth';
+        state.earthGems -= cost;
+        const customName = el('shipNameInput').value.trim() || randomName(CUTE_NAMES);
+        const created = addShip(typeId, customName, spawnBody);
+        AudioFX.discover();
+        el('buildModal').classList.add('hidden');
+        showToast(created.name + ' (' + def.label + ') is ready.');
+        syncUI();
+      });
+      grid.appendChild(card);
+    }
+  }
+
+  function renderModuleGrid() {
+    const grid = el('moduleBuildGrid');
+    grid.innerHTML = '';
+    const ship = getActiveShip();
+    const isSupply = ship && ship.type === 'supply';
+    const slotsUsed = isSupply ? ship.slots.length : 0;
+    el('moduleTabHint').innerHTML = isSupply
+      ? 'Loading into <strong>' + ship.name + '</strong> (' + slotsUsed + '/3 slots used).'
+      : 'Switch to a docked <strong>Supply</strong> ship to load modules into its 3 cargo slots.';
+
+    for (let i = 0; i < MODULE_ITEMS.length; i++) {
+      const m = MODULE_ITEMS[i];
+      const canLoad = isSupply && slotsUsed < 3 && state.earthGems >= m.cost;
+      const card = document.createElement('div');
+      card.className = 'build-card';
+      card.innerHTML =
+        '<div><h4>' + ICONS[m.icon](m.color) + '<span>' + m.label + '</span></h4><p>' + m.desc + '</p></div>' +
+        '<button class="pill-btn ' + (canLoad ? 'mint' : 'ghost') + '" style="width:100%;justify-content:center;" ' + (canLoad ? '' : 'disabled') + '>' +
+          '<span>Load</span>' + ICONS.gem(canLoad ? '#1e2235' : '#f7ead9') + '<span>' + m.cost + '</span>' +
+        '</button>';
+
+      card.querySelector('button').addEventListener('click', () => {
+        if (!isSupply || ship.slots.length >= 3 || state.earthGems < m.cost) return;
+        state.earthGems -= m.cost;
+        ship.slots.push(m.id);
+        AudioFX.hab();
+        showToast('Loaded ' + m.label + ' into ' + ship.name + '.');
+        renderModuleGrid();
+        syncUI();
+      });
+      grid.appendChild(card);
+    }
+  }
+
+  // ==================== ACTIONS ====================
+  function launchShip(ship) {
+    const b = getBody(ship.landedOn);
+    if (!b) return;
+    AudioFX.launch();
+    state.prompts.landedEarth = true;
+    ship.landedOn = null;
+    ship.angle = -Math.PI / 2;
+    ship.x = b.x;
+    ship.y = b.y - (b.radius + 28);
+    ship.vx = 0;
+    ship.vy = -58;
+    state.view = 'map';
+    state.camera.x = ship.x;
+    state.camera.y = ship.y;
+    spawnBurst(ship.x, ship.y, '#f7ead9', 14);
+    syncUI();
+  }
+
+  function landShip(ship, b) {
+    if (!b.isStation && !b.discovered) {
+      if (ship.type !== 'scout') {
+        showToast('Send a Scout ship to reveal this planet first.');
+        return;
+      }
+      b.discovered = true;
+      AudioFX.discover();
+      showToast('Discovered ' + b.name + '.');
+    } else {
+      AudioFX.launch();
+    }
+
+    ship.landedOn = b.id;
+    ship.vx = 0;
+    ship.vy = 0;
+    ship.x = b.x;
+    ship.y = b.y;
+    state.view = 'surface';
+    state.prompts.firstMap = true;
+
+    if (b.isEarth) {
+      const def = SHIP_TYPES[ship.type];
+      if (ship.cargo > 0 && ship.type !== 'transport') {
+        state.earthGems += ship.cargo;
+        showToast('Deposited ' + ship.cargo + ' Star Gems at Earth. Fuel: Full.');
+        ship.cargo = 0;
+        AudioFX.gem(4);
+      } else {
+        showToast('Fuel: Full at Earth Spaceport.');
+      }
+      ship.fuel = def.maxFuel;
+      ship.stranded = false;
+      if (ship.type === 'tanker') ship.reserveFuel = def.reserveMax;
+    }
+
+    syncUI();
+  }
+
+  function transferFuel(tanker, target) {
+    const def = SHIP_TYPES[target.type];
+    const give = Math.min(def.maxFuel - target.fuel, tanker.reserveFuel);
+    if (give <= 0) { showToast(tanker.name + ' is out of reserve fuel.'); return; }
+    target.fuel += give;
+    tanker.reserveFuel -= give;
+    target.stranded = false;
+    AudioFX.refuel();
+    showToast('Refueled ' + target.name + ' from ' + tanker.name + '.');
+    syncUI();
+  }
+
+  function deployHab(ship, planet) {
+    const idx = ship.slots ? ship.slots.indexOf('hab') : -1;
+    if (idx === -1) return;
+    if (planet.habs.length >= getMaxHabSlots(planet)) { showToast(planet.name + ' has reached max habitat height.'); return; }
+
+    let slot = -1, level = 0;
+    const groundCount = planet.habs.filter(h => h.level === 0).length;
+    if (groundCount < planet.groundSlots) { slot = groundCount; level = 0; }
+    else {
+      for (let lv = 1; lv < MAX_STACK; lv++) {
+        for (let s = 0; s < planet.groundSlots; s++) {
+          if (!planet.habs.some(h => h.slot === s && h.level === lv)) { slot = s; level = lv; break; }
+        }
+        if (slot !== -1) break;
+      }
+    }
+
+    ship.slots.splice(idx, 1);
+    planet.habs.push({ slot: slot, level: level, pop: 0 });
+    AudioFX.hab();
+    const pos = getHabScreenPos(planet, slot, level);
+    spawnBurst(pos.x, pos.y, '#f2b5c4', 12);
+    addFloatingText(pos.x, pos.y - 26, level > 0 ? 'Stacked +' + habCapacity({ level: level }) : 'Hab Connected', '#f7ead9');
+    syncUI();
+  }
+
+  function deliverSupply(ship, planet) {
+    const idx = ship.slots ? ship.slots.indexOf('supply_pack') : -1;
+    if (idx === -1) return;
+    ship.slots.splice(idx, 1);
+    planet.needsSupply = false;
+    planet.supplyTimer = 65 + Math.random() * 25;
+    AudioFX.discover();
+    showToast('Care package delivered to ' + planet.name + '.');
+    syncUI();
+  }
+
+  function deployColonists(ship, planet) {
+    const beds = getFreeColonistBeds(planet);
+    if (beds <= 0) { showToast('Build more habitat modules on ' + planet.name + ' first.'); return; }
+    if (ship.cargo <= 0) return;
+    const moved = Math.min(ship.cargo, beds);
+    ship.cargo -= moved;
+    planet.pop += moved;
+    let remain = moved;
+    for (let i = 0; i < planet.habs.length && remain > 0; i++) {
+      const h = planet.habs[i];
+      const room = habCapacity(h) - h.pop;
+      if (room > 0) { const add = Math.min(room, remain); h.pop += add; remain -= add; }
+    }
+    AudioFX.discover();
+    showToast(moved + ' colonists settled on ' + planet.name + '.');
+    syncUI();
+  }
+
+  // ==================== PARTICLES & GEOMETRY ====================
+  function spawnBurst(x, y, color, count) {
+    for (let i = 0; i < (count || 10); i++) {
+      const a = Math.random() * Math.PI * 2;
+      const spd = 25 + Math.random() * 82;
+      state.particles.push({
+        x: x, y: y, vx: Math.cos(a) * spd, vy: Math.sin(a) * spd,
+        life: 0.55 + Math.random() * 0.4, maxLife: 0.95,
+        r: 2 + Math.random() * 3.4, color: color
+      });
+    }
+  }
+
+  function addFloatingText(x, y, text, color) {
+    state.floatingTexts.push({ x: x, y: y, text: text, color: color || '#f7ead9', life: 1.1 });
+  }
+
+  function getSurfaceGeom() {
+    const r = Math.max(260, Math.min(W, H) * 0.62);
+    return { cx: W * 0.5, cy: H * 0.66 + r * 0.72, r: r };
+  }
+
+  function getHabScreenPos(planet, slot, level) {
+    const g = getSurfaceGeom();
+    const half = Math.floor(planet.groundSlots / 2);
+    const baseAngle = slot < half
+      ? -0.46 + (half <= 1 ? 0 : (slot / (half - 1)) * 0.24)
+      : 0.22 + (Math.max(1, planet.groundSlots - half) <= 1 ? 0 : ((slot - half) / Math.max(1, planet.groundSlots - half - 1)) * 0.26);
+    const dist = g.r + 12 + level * 26;
+    return { x: g.cx + Math.sin(baseAngle) * dist, y: g.cy - Math.cos(baseAngle) * dist, angle: baseAngle };
+  }
+
+  function findNearbyBody(ship) {
+    for (let i = 0; i < state.stations.length; i++) {
+      if (Math.hypot(ship.x - state.stations[i].x, ship.y - state.stations[i].y) <= state.stations[i].ringRadius) return state.stations[i];
+    }
+    for (let i = 0; i < state.planets.length; i++) {
+      if (Math.hypot(ship.x - state.planets[i].x, ship.y - state.planets[i].y) <= state.planets[i].ringRadius) return state.planets[i];
+    }
+    return null;
+  }
+
+  function findNearbyTanker(ship) {
+    for (let i = 0; i < state.ships.length; i++) {
+      const s = state.ships[i];
+      if (s.id !== ship.id && !s.landedOn && s.type === 'tanker' && s.reserveFuel > 0) {
+        if (Math.hypot(ship.x - s.x, ship.y - s.y) < 128) return s;
+      }
+    }
+    return null;
+  }
+
+  // ==================== UPDATE LOOP ====================
+  function update(dt) {
+    state.time += dt;
+
+    for (let i = 0; i < state.planets.length; i++) {
+      const p = state.planets[i];
+      for (let j = 0; j < p.nodes.length; j++) {
+        const n = p.nodes[j];
+        if (!n.available) {
+          n.regrowTimer -= dt;
+          if (n.regrowTimer <= 0) { n.available = true; n.pulse = 0; }
+        }
+      }
+      if (!p.isEarth && p.pop > 0 && !p.needsSupply) {
+        p.supplyTimer -= dt;
+        if (p.supplyTimer <= 0) {
+          p.needsSupply = true;
+          AudioFX.supplyChime();
+          showToast(p.name + ' would love a Supply Pack care package.', 3600);
+        }
+      }
+    }
+
+    const ship = getActiveShip();
+    if (state.view === 'map' && ship && !ship.landedOn) {
+      const def = SHIP_TYPES[ship.type];
+      if (!ship.stranded) {
+        if (state.keys.left) ship.angle -= def.turnSpeed * dt;
+        if (state.keys.right) ship.angle += def.turnSpeed * dt;
+        let thrust = 0;
+        if (state.keys.up) thrust = 1;
+        if (state.keys.down) thrust = -0.55;
+
+        if (thrust !== 0 && ship.fuel > 0) {
+          ship.vx += Math.cos(ship.angle) * def.speed * 1.9 * thrust * dt;
+          ship.vy += Math.sin(ship.angle) * def.speed * 1.9 * thrust * dt;
+          ship.fuel = Math.max(0, ship.fuel - def.fuelBurn * dt);
+          if (Math.random() < 0.65) {
+            state.particles.push({
+              x: ship.x - Math.cos(ship.angle) * 16 + (Math.random() - 0.5) * 4,
+              y: ship.y - Math.sin(ship.angle) * 16 + (Math.random() - 0.5) * 4,
+              vx: -Math.cos(ship.angle) * 35, vy: -Math.sin(ship.angle) * 35,
+              life: 0.42, maxLife: 0.42, r: 2.8 + Math.random() * 2, color: def.color
+            });
+          }
+          if (ship.fuel <= 0) {
+            ship.fuel = 0;
+            ship.stranded = true;
+            showToast(ship.name + ' is out of fuel and waiting for a Tanker.', 3400);
+            syncUI();
+          }
+        } else if (ship.type === 'sail' && ship.fuel < def.maxFuel) {
+          // Solar Sail gently recharges in starlight when coasting
+          ship.fuel = Math.min(def.maxFuel, ship.fuel + 3.2 * dt);
+        }
+      }
+
+      const drag = Math.pow(0.28, dt);
+      ship.vx *= drag; ship.vy *= drag;
+      const spd = Math.hypot(ship.vx, ship.vy);
+      if (spd > def.speed) { ship.vx = (ship.vx / spd) * def.speed; ship.vy = (ship.vy / spd) * def.speed; }
+      ship.x += ship.vx * dt;
+      ship.y += ship.vy * dt;
+
+      state.camera.x += (ship.x - state.camera.x) * Math.min(1, dt * 6.5);
+      state.camera.y += (ship.y - state.camera.y) * Math.min(1, dt * 6.5);
+
+      const distFromOrigin = Math.hypot(ship.x, ship.y);
+      const targetGlow = Math.max(0, Math.min(1, (distFromOrigin - OUTER_RIM_DIST) / 900));
+      state.outerGlow += (targetGlow - state.outerGlow) * Math.min(1, dt * 2.0);
+      if (ship.type !== 'sail' && distFromOrigin > OUTER_RIM_DIST + 350 && !state.prompts.deepSpaceWarn) {
+        state.prompts.deepSpaceWarn = true;
+        showToast('Past the home rim—watch your tank or park a Station ahead.', 3600);
+      }
+      if (distFromOrigin > OUTER_RIM_DIST + 200 && state.time - state.lastChimeAt > 5.2) {
+        state.lastChimeAt = state.time;
+        AudioFX.mysteryChime();
+      }
+      if (distFromOrigin >= state.nextSystemDist) {
+        spawnProceduralSystem(ship);
+        updateTopStats();
+      }
+
+      // Map HUD
+      el('mapShipName').textContent = ship.name;
+      el('mapShipType').textContent = def.label;
+      const fuelPct = Math.round((ship.fuel / def.maxFuel) * 100);
+      el('mapShipFuel').textContent = 'Fuel ' + fuelPct + '%';
+      el('mapShipFuel').style.color = (ship.stranded || fuelPct <= 15) ? 'var(--beacon)' : (fuelPct <= 30 ? 'var(--amber)' : 'var(--mint)');
+      if (ship.type === 'tanker') el('mapShipCargo').textContent = 'Reserve ' + Math.round(ship.reserveFuel);
+      else if (ship.type === 'transport') el('mapShipCargo').textContent = 'People ' + ship.cargo + '/' + def.cargoCap;
+      else el('mapShipCargo').textContent = 'Gems ' + ship.cargo + '/' + def.cargoCap;
+
+      const strip = el('mapCargoStrip');
+      strip.innerHTML = '';
+      if (ship.type === 'supply' && ship.slots) {
+        for (let i = 0; i < 3; i++) {
+          const id = ship.slots[i];
+          const sl = document.createElement('div');
+          sl.className = 'cargo-slot' + (id ? ' filled' : '');
+          if (id === 'hab') sl.innerHTML = ICONS.hab('#f2b5c4');
+          else if (id === 'supply_pack') sl.innerHTML = ICONS.crate('#f5b971');
+          else if (id) sl.innerHTML = ICONS.station('#89d2d8');
+          strip.appendChild(sl);
+        }
+      }
+
+      const nearby = findNearbyBody(ship);
+      const btnLand = el('btnLand');
+      if (nearby) {
+        btnLand.style.display = 'inline-flex';
+        const label = nearby.isStation
+          ? 'DOCK AT ' + nearby.name.toUpperCase()
+          : 'LAND ON ' + (nearby.discovered ? nearby.name.toUpperCase() : 'UNKNOWN WORLD');
+        if (el('landTargetLabel').textContent !== label) el('landTargetLabel').textContent = label;
+      } else btnLand.style.display = 'none';
+
+      const tanker = findNearbyTanker(ship);
+      const btnRefuel = el('btnMapRefuel');
+      if (tanker && ship.fuel < def.maxFuel - 1) {
+        btnRefuel.style.display = 'inline-flex';
+        el('tankerTargetName').textContent = tanker.name.toUpperCase();
+      } else btnRefuel.style.display = 'none';
+
+      const hasCore = ship.type === 'supply' && ship.slots && ship.slots.indexOf('station_core') !== -1;
+      el('btnDeployStation').style.display = hasCore && !nearby ? 'inline-flex' : 'none';
+    }
+
+    for (let i = state.particles.length - 1; i >= 0; i--) {
+      const pt = state.particles[i];
+      pt.x += pt.vx * dt; pt.y += pt.vy * dt; pt.life -= dt;
+      if (pt.life <= 0) state.particles.splice(i, 1);
+    }
+    for (let i = state.floatingTexts.length - 1; i >= 0; i--) {
+      const ft = state.floatingTexts[i];
+      ft.y -= 28 * dt; ft.life -= dt;
+      if (ft.life <= 0) state.floatingTexts.splice(i, 1);
+    }
+  }
+
+  // ==================== RENDERING ====================
+  function drawShipVector(type, color, scale) {
+    ctx.save();
+    ctx.scale(scale, scale);
+    ctx.lineJoin = 'round';
+    ctx.lineCap = 'round';
+    if (type === 'scout') {
+      ctx.fillStyle = color;
+      ctx.beginPath(); ctx.moveTo(15, 0); ctx.lineTo(-10, -10); ctx.lineTo(-6, 0); ctx.lineTo(-10, 10); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = '#252b44'; ctx.beginPath(); ctx.arc(3, 0, 3.2, 0, Math.PI * 2); ctx.fill();
+    } else if (type === 'supply') {
+      ctx.fillStyle = color;
+      ctx.beginPath(); ctx.roundRect(-14, -10, 26, 20, 6); ctx.fill();
+      ctx.fillStyle = '#f7ead9';
+      ctx.beginPath(); ctx.moveTo(12, -6); ctx.lineTo(18, 0); ctx.lineTo(12, 6); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = 'rgba(30,34,53,0.34)'; ctx.fillRect(-10, -6, 16, 12);
+    } else if (type === 'transport') {
+      ctx.fillStyle = color; ctx.beginPath(); ctx.ellipse(0, 0, 15, 9.5, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#f6df9b'; ctx.fillRect(-6, -2.5, 4, 5); ctx.fillRect(0, -2.5, 4, 5); ctx.fillRect(6, -2.5, 4, 5);
+    } else if (type === 'sail') {
+      ctx.fillStyle = 'rgba(216,180,248,0.42)';
+      ctx.beginPath(); ctx.moveTo(10, 0); ctx.lineTo(-14, -18); ctx.lineTo(-8, 0); ctx.lineTo(-14, 18); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = color;
+      ctx.beginPath(); ctx.moveTo(16, 0); ctx.lineTo(-6, -6); ctx.lineTo(-4, 0); ctx.lineTo(-6, 6); ctx.closePath(); ctx.fill();
+    } else {
+      ctx.fillStyle = color; ctx.beginPath(); ctx.roundRect(-15, -8, 22, 16, 7); ctx.fill();
+      ctx.fillStyle = '#f7ead9'; ctx.beginPath(); ctx.arc(8, 0, 7, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#252b44'; ctx.beginPath(); ctx.arc(8, 0, 3, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  function renderMap() {
+    const grad = ctx.createRadialGradient(W * 0.5, H * 0.5, 40, W * 0.5, H * 0.5, Math.max(W, H) * 0.85);
+    if (state.outerGlow > 0.02) {
+      grad.addColorStop(0, 'rgb(' + Math.round(32 + state.outerGlow * 28) + ',' + Math.round(38 + state.outerGlow * 22) + ',' + Math.round(62 + state.outerGlow * 45) + ')');
+      grad.addColorStop(1, '#15192b');
+    } else {
+      grad.addColorStop(0, '#2a2f4a');
+      grad.addColorStop(1, '#1e2235');
+    }
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, W, H);
+
+    for (let i = 0; i < state.stars.length; i++) {
+      const st = state.stars[i];
+      const sx = ((st.x - state.camera.x * st.depth) % W + W) % W;
+      const sy = ((st.y - state.camera.y * st.depth) % H + H) % H;
+      const a = st.alpha * (0.75 + 0.25 * Math.sin(state.time * 1.8 + st.twinkle));
+      ctx.fillStyle = 'rgba(247, 234, 217, ' + a.toFixed(3) + ')';
+      ctx.beginPath(); ctx.arc(sx, sy, st.r, 0, Math.PI * 2); ctx.fill();
+    }
+
+    ctx.save();
+    ctx.translate(W * 0.5 - state.camera.x, H * 0.5 - state.camera.y);
+
+    // Manmade-Planet Space Stations
+    for (let i = 0; i < state.stations.length; i++) {
+      const st = state.stations[i];
+      ctx.save();
+      ctx.strokeStyle = 'rgba(137, 210, 216, 0.36)';
+      ctx.setLineDash([5, 7]);
+      ctx.lineWidth = 1.8;
+      ctx.beginPath(); ctx.arc(st.x, st.y, st.ringRadius, 0, Math.PI * 2); ctx.stroke();
+      ctx.restore();
+
+      ctx.save();
+      ctx.translate(st.x, st.y);
+      ctx.fillStyle = '#f7ead9';
+      ctx.beginPath(); ctx.roundRect(-24, -8, 48, 16, 6); ctx.fill();
+      ctx.fillStyle = '#89d2d8';
+      ctx.beginPath(); ctx.arc(0, 0, 12, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#252b44';
+      ctx.beginPath(); ctx.arc(0, 0, 5, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = 'rgba(247, 234, 217, 0.9)';
+      ctx.font = '600 11px -apple-system, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(st.name, 0, 32);
+      ctx.restore();
+    }
+
+    // Planets
+    for (let i = 0; i < state.planets.length; i++) {
+      const p = state.planets[i];
+      ctx.save();
+      ctx.strokeStyle = p.needsSupply ? 'rgba(245, 185, 113, 0.55)' : 'rgba(247, 234, 217, 0.22)';
+      ctx.setLineDash([6, 8]);
+      ctx.lineWidth = p.needsSupply ? 2.2 : 1.5;
+      ctx.beginPath(); ctx.arc(p.x, p.y, p.ringRadius, 0, Math.PI * 2); ctx.stroke();
+      ctx.restore();
+
+      if (p.needsSupply) {
+        const pulse = (Math.sin(state.time * 3.2) + 1) * 0.5;
+        ctx.strokeStyle = 'rgba(245, 185, 113, ' + (0.25 + pulse * 0.5).toFixed(3) + ')';
+        ctx.lineWidth = 3;
+        ctx.beginPath(); ctx.arc(p.x, p.y, p.radius + 10 + pulse * 10, 0, Math.PI * 2); ctx.stroke();
+      }
+
+      if (p.discovered) {
+        if (p.hasRing) {
+          ctx.save();
+          ctx.strokeStyle = 'rgba(247, 234, 217, 0.38)';
+          ctx.lineWidth = 7;
+          ctx.beginPath(); ctx.ellipse(p.x, p.y, p.radius * 1.55, p.radius * 0.38, -0.25, 0, Math.PI * 2); ctx.stroke();
+          ctx.restore();
+        }
+        const pg = ctx.createRadialGradient(p.x - p.radius * 0.3, p.y - p.radius * 0.3, 4, p.x, p.y, p.radius);
+        pg.addColorStop(0, p.accent);
+        pg.addColorStop(1, p.color);
+        ctx.fillStyle = pg;
+        ctx.beginPath(); ctx.arc(p.x, p.y, p.radius, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = 'rgba(247, 234, 217, 0.92)';
+        ctx.font = '600 12px -apple-system, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText(p.name, p.x, p.y + p.radius + 18);
+      } else {
+        const bg = ctx.createRadialGradient(p.x, p.y, p.radius * 0.2, p.x, p.y, p.radius * 1.35);
+        bg.addColorStop(0, 'rgba(220, 214, 238, 0.46)');
+        bg.addColorStop(0.65, 'rgba(178, 184, 245, 0.22)');
+        bg.addColorStop(1, 'rgba(178, 184, 245, 0)');
+        ctx.fillStyle = bg;
+        ctx.beginPath(); ctx.arc(p.x, p.y, p.radius * 1.35, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = 'rgba(247, 234, 217, 0.88)';
+        ctx.font = '700 26px -apple-system, sans-serif';
+        ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.fillText('?', p.x, p.y + 1);
+      }
+    }
+
+    for (let i = 0; i < state.particles.length; i++) {
+      const pt = state.particles[i];
+      ctx.globalAlpha = Math.max(0, pt.life / pt.maxLife);
+      ctx.fillStyle = pt.color;
+      ctx.beginPath(); ctx.arc(pt.x, pt.y, pt.r, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+
+    for (let i = 0; i < state.ships.length; i++) {
+      const s = state.ships[i];
+      if (s.landedOn) continue;
+      const def = SHIP_TYPES[s.type];
+      if (s.type === 'tanker' && s.reserveFuel > 0) {
+        ctx.save();
+        ctx.strokeStyle = 'rgba(137, 210, 216, 0.36)';
+        ctx.setLineDash([4, 6]); ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.arc(s.x, s.y, 128, 0, Math.PI * 2); ctx.stroke();
+        ctx.restore();
+      }
+      if (s.stranded) {
+        const pulse = (Math.sin(state.time * 4) + 1) * 0.5;
+        ctx.strokeStyle = 'rgba(243, 166, 176, ' + (0.25 + pulse * 0.55).toFixed(3) + ')';
+        ctx.lineWidth = 2.5;
+        ctx.beginPath(); ctx.arc(s.x, s.y, 20 + pulse * 14, 0, Math.PI * 2); ctx.stroke();
+      }
+      ctx.save();
+      ctx.translate(s.x, s.y); ctx.rotate(s.angle);
+      drawShipVector(s.type, def.color, s.id === state.activeShipId ? 1.15 : 0.92);
+      ctx.restore();
+      ctx.fillStyle = 'rgba(247, 234, 217, 0.85)';
+      ctx.font = '600 10px -apple-system, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(s.name, s.x, s.y + 24);
+    }
+
+    ctx.restore();
+
+    // Clean navigation bubbles (no trade-route lines)
+    const allBodies = state.planets.concat(state.stations);
+    for (let i = 0; i < allBodies.length; i++) {
+      const b = allBodies[i];
+      const sx = b.x - state.camera.x + W * 0.5;
+      const sy = b.y - state.camera.y + H * 0.5;
+      if (sx < 24 || sx > W - 24 || sy < 76 || sy > H - 110) {
+        const ang = Math.atan2(sy - H * 0.5, sx - W * 0.5);
+        const cx = Math.max(42, Math.min(W - 42, W * 0.5 + Math.cos(ang) * (W * 0.42)));
+        const cy = Math.max(82, Math.min(H - 122, H * 0.5 + Math.sin(ang) * (H * 0.36)));
+        ctx.save();
+        ctx.translate(cx, cy);
+        ctx.fillStyle = b.isStation ? '#89d2d8' : (b.needsSupply ? '#f5b971' : (b.discovered ? b.color : 'rgba(247, 234, 217, 0.68)'));
+        ctx.beginPath(); ctx.arc(0, 0, 11, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#1e2235';
+        ctx.font = '700 10px -apple-system, sans-serif';
+        ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        if (b.isEarth) ctx.fillText('E', 0, 0.5);
+        else if (b.isStation) ctx.fillText('S', 0, 0.5);
+        else if (b.discovered) { ctx.beginPath(); ctx.arc(0, 0, 3.2, 0, Math.PI * 2); ctx.fill(); }
+        else ctx.fillText('?', 0, 0.5);
+        ctx.restore();
+      }
+    }
+  }
+
+  function renderSurface() {
+    const ship = getActiveShip();
+    if (!ship || !ship.landedOn) return;
+    const b = getBody(ship.landedOn);
+    if (!b) return;
+    const g = getSurfaceGeom();
+
+    const sky = ctx.createLinearGradient(0, 0, 0, H);
+    sky.addColorStop(0, b.skyTop);
+    sky.addColorStop(1, b.skyBot);
+    ctx.fillStyle = sky;
+    ctx.fillRect(0, 0, W, H);
+
+    for (let i = 0; i < 60; i++) {
+      const st = state.stars[i];
+      ctx.fillStyle = 'rgba(247, 234, 217, ' + (st.alpha * 0.6).toFixed(3) + ')';
+      ctx.beginPath(); ctx.arc(((st.x + 2100) / 4200) * W, ((st.y + 2100) / 4200) * (H * 0.62), st.r * 0.9, 0, Math.PI * 2); ctx.fill();
+    }
+
+    ctx.fillStyle = 'rgba(247, 234, 217, 0.95)';
+    ctx.font = '700 22px -apple-system, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText(b.name, W * 0.5, Math.min(126, H * 0.2));
+    ctx.fillStyle = 'rgba(247, 234, 217, 0.72)';
+    ctx.font = '500 12px -apple-system, sans-serif';
+    const sub = b.isEarth
+      ? 'Home Spaceport — Automatic Refuel & Shipyard'
+      : (b.isStation
+        ? 'Orbiting Station — Fuel ' + Math.round(b.fuelReserve) + '/' + b.fuelMax + '  |  Modules: ' + b.modules.join(', ')
+        : 'Habs ' + b.habs.length + '/' + getMaxHabSlots(b) + '  |  Colonists ' + b.pop + '/' + getTotalHabCapacity(b) + (b.needsSupply ? '  |  Needs Supply Pack' : ''));
+    ctx.fillText(sub, W * 0.5, Math.min(146, H * 0.2 + 20));
+
+    ctx.fillStyle = b.groundDark;
+    ctx.beginPath(); ctx.arc(g.cx, g.cy + 14, g.r * 1.01, Math.PI * 1.15, Math.PI * 1.85); ctx.fill();
+    ctx.fillStyle = b.ground;
+    ctx.beginPath(); ctx.arc(g.cx, g.cy, g.r, 0, Math.PI * 2); ctx.fill();
+
+    const padX = g.cx, padY = g.cy - g.r;
+    ctx.fillStyle = 'rgba(32, 37, 58, 0.46)';
+    ctx.beginPath(); ctx.roundRect(padX - 42, padY - 6, 84, 14, 6); ctx.fill();
+
+    if (b.isEarth || b.isStation) {
+      ctx.fillStyle = 'rgba(247, 234, 217, 0.88)';
+      ctx.beginPath(); ctx.roundRect(padX + 54, padY - 54, 16, 54, 5); ctx.fill();
+      ctx.fillStyle = b.isStation ? '#89d2d8' : '#f6df9b';
+      ctx.beginPath(); ctx.arc(padX + 62, padY - 58, 6, 0, Math.PI * 2); ctx.fill();
+    }
+
+    if (!b.isStation) {
+      for (let i = 0; i < b.nodes.length; i++) {
+        const n = b.nodes[i];
+        if (!n.available) continue;
+        const nx = g.cx + Math.sin(n.angle) * g.r;
+        const ny = g.cy - Math.cos(n.angle) * g.r;
+        const bob = Math.sin(state.time * 2.4 + n.pulse) * 2.5;
+        ctx.save();
+        ctx.translate(nx, ny); ctx.rotate(n.angle);
+        ctx.fillStyle = b.gemColor;
+        ctx.beginPath(); ctx.moveTo(0, -24 * n.size + bob); ctx.lineTo(11 * n.size, -6 + bob); ctx.lineTo(6 * n.size, 4); ctx.lineTo(-6 * n.size, 4); ctx.lineTo(-11 * n.size, -6 + bob); ctx.closePath(); ctx.fill();
+        ctx.restore();
+      }
+
+      const groundHabs = b.habs.filter(h => h.level === 0);
+      ctx.strokeStyle = 'rgba(247, 234, 217, 0.56)'; ctx.lineWidth = 6;
+      for (let i = 0; i < groundHabs.length - 1; i++) {
+        const posA = getHabScreenPos(b, groundHabs[i].slot, 0);
+        const posB = getHabScreenPos(b, groundHabs[i + 1].slot, 0);
+        if (Math.hypot(posA.x - posB.x, posA.y - posB.y) < 120) {
+          ctx.beginPath(); ctx.moveTo(posA.x, posA.y); ctx.lineTo(posB.x, posB.y); ctx.stroke();
+        }
+      }
+
+      for (let i = 0; i < b.habs.length; i++) {
+        const h = b.habs[i];
+        const pos = getHabScreenPos(b, h.slot, h.level);
+        ctx.save();
+        ctx.translate(pos.x, pos.y); ctx.rotate(pos.angle * 0.55);
+        if (h.level > 0) {
+          ctx.fillStyle = 'rgba(32, 37, 58, 0.45)';
+          ctx.fillRect(-13, 6, 4, 12); ctx.fillRect(9, 6, 4, 12);
+        }
+        ctx.fillStyle = '#f7ead9';
+        ctx.beginPath(); ctx.roundRect(-18, -12, 36, 22, h.level === 0 ? 10 : 7); ctx.fill();
+        ctx.fillStyle = h.level === 0 ? b.accent : '#f2b5c4';
+        ctx.beginPath(); ctx.roundRect(-16, -12, 32, 6, 4); ctx.fill();
+        ctx.fillStyle = h.pop > 0 ? '#f6df9b' : 'rgba(42, 52, 78, 0.35)';
+        ctx.beginPath(); ctx.arc(-7, 1, 3.8, 0, Math.PI * 2); ctx.arc(7, 1, 3.8, 0, Math.PI * 2); ctx.fill();
+        ctx.restore();
+      }
+    }
+
+    const def = SHIP_TYPES[ship.type];
+    ctx.save();
+    ctx.translate(padX, padY - 26 + Math.sin(state.time * 2.2) * 2.5);
+    ctx.rotate(-Math.PI / 2);
+    drawShipVector(ship.type, def.color, 1.85);
+    ctx.restore();
+
+    for (let i = 0; i < state.particles.length; i++) {
+      const pt = state.particles[i];
+      ctx.globalAlpha = Math.max(0, pt.life / pt.maxLife);
+      ctx.fillStyle = pt.color;
+      ctx.beginPath(); ctx.arc(pt.x, pt.y, pt.r, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+    for (let i = 0; i < state.floatingTexts.length; i++) {
+      const ft = state.floatingTexts[i];
+      ctx.globalAlpha = Math.min(1, ft.life);
+      ctx.fillStyle = ft.color;
+      ctx.font = '700 14px -apple-system, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(ft.text, ft.x, ft.y);
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  // ==================== INPUT & EVENTS ====================
+  function bindEvents() {
+    el('btnMute').innerHTML = ICONS.soundOn;
+    el('btnLandIcon').innerHTML = ICONS.land('#1e2235');
+    el('btnRefuelIcon').innerHTML = ICONS.fuel('#1e2235');
+    el('btnStationIcon').innerHTML = ICONS.station('#1e2235');
+
+    el('btnCloseBuild').addEventListener('click', () => el('buildModal').classList.add('hidden'));
+    el('tabShips').addEventListener('click', () => { AudioFX.click(); switchBuildTab('ships'); });
+    el('tabModules').addEventListener('click', () => { AudioFX.click(); switchBuildTab('modules'); });
+    el('btnRandomName').addEventListener('click', () => { AudioFX.click(); el('shipNameInput').value = randomName(CUTE_NAMES); });
+    el('btnMute').addEventListener('click', () => {
+      AudioFX.muted = !AudioFX.muted;
+      el('btnMute').innerHTML = AudioFX.muted ? ICONS.soundOff : ICONS.soundOn;
+    });
+
+    const keyMap = { ArrowUp: 'up', KeyW: 'up', ArrowDown: 'down', KeyS: 'down', ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right' };
+    window.addEventListener('keydown', e => { if (keyMap[e.code]) { state.keys[keyMap[e.code]] = true; e.preventDefault(); } });
+    window.addEventListener('keyup', e => { if (keyMap[e.code]) state.keys[keyMap[e.code]] = false; });
+
+    const dpadBtns = document.querySelectorAll('.dpad-btn');
+    for (let i = 0; i < dpadBtns.length; i++) {
+      const btn = dpadBtns[i];
+      const dir = btn.getAttribute('data-dir');
+      const press = e => { e.preventDefault(); AudioFX.init(); state.keys[dir] = true; btn.classList.add('pressed'); };
+      const release = e => { e.preventDefault(); state.keys[dir] = false; btn.classList.remove('pressed'); };
+      btn.addEventListener('mousedown', press); btn.addEventListener('mouseup', release); btn.addEventListener('mouseleave', release);
+      btn.addEventListener('touchstart', press, { passive: false }); btn.addEventListener('touchend', release, { passive: false }); btn.addEventListener('touchcancel', release, { passive: false });
+    }
+
+    canvas.addEventListener('pointerdown', e => {
+      AudioFX.init();
+      if (state.view !== 'surface') return;
+      const rect = canvas.getBoundingClientRect();
+      const mx = e.clientX - rect.left, my = e.clientY - rect.top;
+      const ship = getActiveShip();
+      if (!ship || !ship.landedOn) return;
+      const b = getBody(ship.landedOn);
+      if (!b || b.isEarth || b.isStation) return;
+
+      const g = getSurfaceGeom();
+      for (let i = 0; i < b.nodes.length; i++) {
+        const n = b.nodes[i];
+        if (!n.available) continue;
+        const nx = g.cx + Math.sin(n.angle) * g.r, ny = g.cy - Math.cos(n.angle) * g.r;
+        if (Math.hypot(mx - nx, my - ny) < 42) {
+          const def = SHIP_TYPES[ship.type];
+          if (ship.type === 'transport' || ship.type === 'tanker') { showToast('Use a Scout, Supply, or Solar Sail to gather Star Gems.'); return; }
+          if (ship.cargo >= def.cargoCap) { showToast('Cargo full. Return to Earth or a Depot Station.'); return; }
+          const gain = Math.min(b.gemValue || 2, def.cargoCap - ship.cargo);
+          ship.cargo += gain;
+          n.available = false; n.regrowTimer = 9 + Math.random() * 6;
+          state.prompts.firstHarvest = true;
+          const now = performance.now();
+          state.gemCombo = now - state.lastGemAt < 1800 ? state.gemCombo + 1 : 0;
+          state.lastGemAt = now;
+          AudioFX.gem(state.gemCombo);
+          spawnBurst(nx, ny - 10, b.gemColor, 14);
+          addFloatingText(nx, ny - 26, '+' + gain, b.gemColor);
+          syncUI();
+          return;
+        }
+      }
+    });
+
+    el('btnLand').addEventListener('click', () => {
+      const ship = getActiveShip();
+      if (!ship) return;
+      const target = findNearbyBody(ship);
+      if (target) landShip(ship, target);
+    });
+    el('btnMapRefuel').addEventListener('click', () => {
+      const ship = getActiveShip();
+      if (!ship) return;
+      const tanker = findNearbyTanker(ship);
+      if (tanker) transferFuel(tanker, ship);
+    });
+    el('btnDeployStation').addEventListener('click', () => {
+      const ship = getActiveShip();
+      if (ship) deployStation(ship);
+    });
+  }
+
+  let lastTime = performance.now();
+  function loop(now) {
+    const dt = Math.min(0.05, Math.max(0.001, (now - lastTime) / 1000));
+    lastTime = now;
+    update(dt);
+    if (state.view === 'map') renderMap(); else renderSurface();
+    requestAnimationFrame(loop);
+  }
+
+  function start() {
+    resize();
+    createPlanets();
+    createStars();
+    addShip('scout', 'Pebble', 'earth');
+    bindEvents();
+    syncUI();
+    lastTime = performance.now();
+    requestAnimationFrame(loop);
+  }
+
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start);
+  else start();
+})();
+</script>
+</body>
+</html>
