@@ -532,6 +532,53 @@
     transform: translateX(-50%) translateY(-8px);
   }
 
+  .dev-tools {
+    position: relative;
+    z-index: 1;
+    width: fit-content;
+    margin: 8px 0 0 auto;
+    font-size: 12px;
+  }
+  .dev-tools summary {
+    padding: 6px 12px;
+    border-radius: 999px;
+    color: var(--cream);
+    cursor: pointer;
+  }
+  .dev-tools[data-sandbox] summary { border-color: var(--amber); }
+  .dev-panel {
+    position: absolute;
+    top: calc(100% + 6px);
+    right: 0;
+    width: min(304px, calc(100vw - 32px));
+    max-height: min(410px, 55vh);
+    overflow: auto;
+    padding: 12px;
+    display: grid;
+    gap: 10px;
+  }
+  .dev-panel label { display: grid; gap: 4px; }
+  .dev-panel select {
+    color: var(--cream);
+    background: var(--bg-card-solid);
+    border: 1px solid var(--border-soft);
+    border-radius: 8px;
+    padding: 5px 8px;
+    font: inherit;
+    color-scheme: dark;
+  }
+  .dev-panel input[type="range"] { width: 100%; margin: 0; accent-color: var(--mint); }
+  .dev-preview {
+    height: 132px;
+    background: var(--bg-deep);
+    border-radius: 10px;
+  }
+  .dev-preview[data-preview-scale="1.15"] { height: 54px; }
+  .dev-panel figure { display: grid; gap: 4px; margin: 0; }
+  .dev-panel figcaption, .dev-panel p { color: var(--text-muted); margin: 0; }
+  .dev-session-links { display: flex; flex-wrap: wrap; gap: 8px 14px; }
+  .dev-session-links a { color: var(--mint); }
+
   @media (max-width: 640px) {
     .bottom-dock {
       flex-direction: column-reverse;
@@ -578,6 +625,31 @@
         <button class="icon-btn" id="btnMute" title="Toggle Sound" aria-label="Toggle Sound"></button>
       </div>
     </div>
+
+    <details class="dev-tools pointer-auto" id="devTools" hidden>
+      <summary class="glass" id="devSummary">Developer</summary>
+      <div class="dev-panel glass">
+        <div class="dev-session-links">
+          <a id="devSandboxLink">Start sandbox</a>
+          <a id="devNormalLink">Normal game</a>
+        </div>
+        <p id="devSessionNote">Starting a sandbox opens a fresh game.</p>
+        <label>Ship
+          <select id="devPreviewItem"></select>
+        </label>
+        <label><span>Rotation <output id="devRotationValue" for="devRotation">0°</output></span>
+          <input id="devRotation" type="range" min="-180" max="180" value="0">
+        </label>
+        <figure>
+          <figcaption>Enlarged preview</figcaption>
+          <canvas class="dev-preview" data-preview-scale="3" role="img" aria-label="Enlarged ship preview"></canvas>
+        </figure>
+        <figure>
+          <figcaption>Gameplay size</figcaption>
+          <canvas class="dev-preview" data-preview-scale="1.15" role="img" aria-label="Ship preview at active gameplay size"></canvas>
+        </figure>
+      </div>
+    </details>
 
     <div class="prompt-wrap">
       <div class="prompt-pill hidden" id="promptBanner"></div>
@@ -678,18 +750,61 @@
   const ICONS = {
     gem: (c) => '<svg class="svg-ico" viewBox="0 0 16 16" fill="none"><polygon points="8,1.5 13.5,6.2 8,14.5 2.5,6.2" fill="' + c + '"/></svg>',
     fuel: (c) => '<svg class="svg-ico" viewBox="0 0 16 16" fill="none"><path d="M8 1.8C6 5 3.6 7.4 3.6 10a4.4 4.4 0 0 0 8.8 0C12.4 7.4 10 5 8 1.8Z" fill="' + c + '"/></svg>',
-    hab: (c) => '<svg class="svg-ico" viewBox="0 0 16 16" fill="none"><path d="M2.5 13V8.5a5.5 5.5 0 0 1 11 0V13H2.5Z" fill="' + c + '"/></svg>',
+    hab: (c) => '<svg class="svg-ico" viewBox="0 0 16 16" fill="none">' +
+      '<rect x=".7" y="7" width="2" height="4" rx=".8" fill="#87949c"/>' +
+      '<rect x="13.3" y="7" width="2" height="4" rx=".8" fill="#87949c"/>' +
+      '<rect x="2.1" y="4.1" width="11.8" height="9.5" rx="2.5" fill="#f7ead9"/>' +
+      '<rect x="2.4" y="2.5" width="11.2" height="3.2" rx="1.3" fill="' + c + '"/>' +
+      '<rect x="4.1" y="7" width="2.6" height="3.2" rx=".8" fill="#f6df9b"/>' +
+      '<rect x="9.3" y="7" width="2.6" height="3.2" rx=".8" fill="#f6df9b"/>' +
+      '<rect x="3" y="12.5" width="10" height="1.3" rx=".6" fill="#687784"/></svg>',
     crate: (c) => '<svg class="svg-ico" viewBox="0 0 16 16" fill="none"><rect x="2.5" y="3.5" width="11" height="9" rx="2" fill="' + c + '"/><path d="M2.5 7h11M8 3.5v9" stroke="#1e2235" stroke-width="1.3"/></svg>',
-    station: (c) => '<svg class="svg-ico" viewBox="0 0 16 16" fill="none"><rect x="1.8" y="6" width="12.4" height="4" rx="2" fill="' + c + '"/><circle cx="8" cy="8" r="3" fill="#f7ead9"/></svg>',
+    station: (c) => '<svg class="svg-ico" viewBox="0 0 16 16" fill="none">' +
+      '<path d="M6.2 1.1h3.6v2.6H6.2zM6.2 12.3h3.6v2.6H6.2zM1.1 6.2h2.6v3.6H1.1zM12.3 6.2h2.6v3.6h-2.6z" fill="#8a959e"/>' +
+      '<circle cx="8" cy="8" r="5.2" fill="' + c + '"/>' +
+      '<path d="M3.8 6.2a5.2 5.2 0 0 1 8.4 0" stroke="#fff" stroke-opacity=".3" stroke-width="1.1" fill="none"/>' +
+      '<circle cx="8" cy="8" r="2.65" fill="#252b44"/><circle cx="7.2" cy="7.2" r=".65" fill="#afd5e6"/></svg>',
+    station_fuel: (c) => '<svg class="svg-ico" viewBox="0 0 16 16" fill="none">' +
+      '<rect x="2.6" y="1" width="10.8" height="14" rx="4" fill="#4a8893"/>' +
+      '<rect x="3.5" y="1.7" width="9" height="12" rx="3.3" fill="' + c + '"/>' +
+      '<path d="M3.2 5.5h9.6m-9.6 4.8h9.6" stroke="#303b52" stroke-opacity=".46" stroke-width="1.2" stroke-linecap="round"/></svg>',
+    station_hub: (c) => '<svg class="svg-ico" viewBox="0 0 16 16" fill="none">' +
+      '<rect x="1.6" y="2" width="12.8" height="12" rx="2.4" fill="' + c + '"/>' +
+      '<rect x="2.6" y="2.6" width="10.8" height="2.6" rx="1.2" fill="#bfcdd2"/>' +
+      '<rect x="5" y="5" width="6" height="6.8" rx="1.3" fill="#303b52"/>' +
+      '<rect x="6.3" y="6.2" width="3.4" height="1.2" rx=".5" fill="#89d2d8"/></svg>',
+    station_depot: (c) => '<svg class="svg-ico" viewBox="0 0 16 16" fill="none">' +
+      '<rect x="1" y="3" width="14" height="10" rx="2.7" fill="#777c88"/>' +
+      '<rect x="2.3" y="3.9" width="11.4" height="8" rx="1.7" fill="' + c + '"/>' +
+      '<rect x="4.2" y="5.7" width="7.6" height="4.8" rx="1.1" fill="#676173"/>' +
+      '<rect x="4.2" y="6" width="7.6" height="1.9" rx=".65" fill="#edc589"/></svg>',
     pop: (c) => '<svg class="svg-ico" viewBox="0 0 16 16" fill="none"><circle cx="8" cy="5.2" r="2.6" fill="' + c + '"/><path d="M3.2 13.4c0-2.5 2.15-4.2 4.8-4.2s4.8 1.7 4.8 4.2" stroke="' + c + '" stroke-width="1.8" stroke-linecap="round"/></svg>',
     launch: (c) => '<svg class="svg-ico" viewBox="0 0 16 16" fill="none"><polygon points="8,2 13,12 8,9.8 3,12" fill="' + c + '"/></svg>',
     land: (c) => '<svg class="svg-ico" viewBox="0 0 16 16" fill="none"><path d="M8 2.5v7.5M5 7.5l3 3 3-3M3 13h10" stroke="' + c + '" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>',
     wrench: (c) => '<svg class="svg-ico" viewBox="0 0 16 16" fill="none"><path d="M10.8 2.4a3.4 3.4 0 0 0-3.7 4.4L3 10.9a1.4 1.4 0 1 0 2 2l4.1-4.1a3.4 3.4 0 0 0 4.4-3.7L11.2 7.4 8.6 4.8l2.2-2.4Z" fill="' + c + '"/></svg>',
-    scout: (c) => '<svg class="svg-ico" viewBox="0 0 16 16" fill="none"><polygon points="14,8 3,3 5.2,8 3,13" fill="' + c + '"/></svg>',
-    supply: (c) => '<svg class="svg-ico" viewBox="0 0 16 16" fill="none"><rect x="2" y="4" width="10" height="8" rx="2.5" fill="' + c + '"/><polygon points="12,5.5 15,8 12,10.5" fill="#f7ead9"/></svg>',
-    transport: (c) => '<svg class="svg-ico" viewBox="0 0 16 16" fill="none"><ellipse cx="8" cy="8" rx="6.2" ry="4" fill="' + c + '"/><rect x="5" y="7" width="1.8" height="2" rx="0.4" fill="#1e2235"/><rect x="7.4" y="7" width="1.8" height="2" rx="0.4" fill="#1e2235"/><rect x="9.8" y="7" width="1.8" height="2" rx="0.4" fill="#1e2235"/></svg>',
-    tanker: (c) => '<svg class="svg-ico" viewBox="0 0 16 16" fill="none"><rect x="1.8" y="5" width="9" height="6" rx="2.2" fill="' + c + '"/><circle cx="11.2" cy="8" r="3" fill="#f7ead9"/><circle cx="11.2" cy="8" r="1.2" fill="#1e2235"/></svg>',
-    sail: (c) => '<svg class="svg-ico" viewBox="0 0 16 16" fill="none"><path d="M13 8L3 2.5 5.5 8 3 13.5 13 8Z" fill="' + c + '"/><circle cx="8" cy="8" r="1.8" fill="#1e2235"/></svg>',
+    scout: (c) => '<svg class="svg-ico" viewBox="0 0 16 16" fill="none">' +
+      '<path d="M15 8 3.6 2.5 2 4 4.5 8 2 12l1.6 1.5L15 8Z" fill="' + c + '"/>' +
+      '<circle cx="8.3" cy="8" r="1.45" fill="#252b44"/></svg>',
+    supply: (c) => '<svg class="svg-ico" viewBox="0 0 16 16" fill="none">' +
+      '<path d="M2.6 1.5h5.2a1.6 1.6 0 0 1 0 3.2H2.6a1.6 1.6 0 0 1 0-3.2ZM2.6 11.3h5.2a1.6 1.6 0 0 1 0 3.2H2.6a1.6 1.6 0 0 1 0-3.2Z" fill="' + c + '" opacity=".78"/>' +
+      '<path d="M3 5 4.5 3.8H11l4 2.5v3.4l-4 2.5H4.5L3 11Z" fill="' + c + '"/>' +
+      '<rect x="5" y="5.8" width="5.5" height="4.4" rx="1" fill="#252b44"/>' +
+      '<path d="M12 4.4 15 6.3v3.4l-3 1.9Z" fill="#f7ead9"/></svg>',
+    transport: (c) => '<svg class="svg-ico" viewBox="0 0 16 16" fill="none">' +
+      '<path d="M3.7 3.9h7.1q1.2 0 2.2.9l2 2v2.4l-2 2q-1 .9-2.2.9H3.7Q1 12.1 1 9.4V6.6q0-2.7 2.7-2.7Z" fill="' + c + '"/>' +
+      '<path d="m12.5 4.5.5.3 2 2v2.4l-2 2-.5.3Z" fill="#f7ead9"/>' +
+      '<path d="M4 6.9v2.2m3-2.2v2.2m3-2.2v2.2" stroke="#252b44" stroke-width="1.65" stroke-linecap="round"/></svg>',
+    tanker: (c) => '<svg class="svg-ico" viewBox="0 0 16 16" fill="none">' +
+      '<rect x=".8" y="5.8" width="4.2" height="4.4" rx="1.1" fill="#90939b"/>' +
+      '<path d="M10.4 5.6h2.6l2 1.4v2l-2 1.4h-2.6Z" fill="#f7ead9"/>' +
+      '<rect x="3.2" y="3.5" width="8.5" height="9" rx="3.6" fill="' + c + '"/>' +
+      '<path d="M6.2 4v8m2.5-8v8" stroke="#252b44" stroke-opacity=".36" stroke-width=".9"/>' +
+      '<path d="M13.3 7.2v1.6" stroke="#252b44" stroke-width="1" stroke-linecap="round"/></svg>',
+    sail: (c) => '<svg class="svg-ico" viewBox="0 0 16 16" fill="none">' +
+      '<path d="M1.5 1 12.8 8 1.5 15 4.3 8Z" fill="' + c + '" opacity=".62"/>' +
+      '<path d="M2.6 2.6 7.4 8l-4.8 5.4" stroke="' + c + '" stroke-width=".8" stroke-linejoin="round"/>' +
+      '<path d="M15 8 8 5.9Q5.7 5.9 5.7 8T8 10.1Z" fill="' + c + '"/>' +
+      '<rect x="7.2" y="7.4" width="2" height="1.2" rx=".6" fill="#252b44"/></svg>',
     check: (c) => '<svg class="svg-ico" viewBox="0 0 16 16" fill="none"><path d="M3 8.5l3.2 3.2L13 4.8" stroke="' + c + '" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
     soundOn: '<svg class="svg-ico lg" viewBox="0 0 16 16" fill="none"><path d="M3 6h2.6L9.5 3v10L5.6 10H3V6Z" fill="currentColor"/><path d="M11.6 5.4a3.8 3.8 0 0 1 0 5.2" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>',
     soundOff: '<svg class="svg-ico lg" viewBox="0 0 16 16" fill="none"><path d="M3 6h2.6L9.5 3v10L5.6 10H3V6Z" fill="currentColor" fill-opacity="0.45"/><path d="M11.2 5.8l3.2 4.4M14.4 5.8l-3.2 4.4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>'
@@ -785,9 +900,9 @@
     { id: 'hab', label: 'Hab Module', color: '#f2b5c4', cost: 6, icon: 'hab', desc: 'Place on a revealed planet surface. Auto-connects and stacks up to 3 stories.' },
     { id: 'supply_pack', label: 'Supply Pack', color: '#f5b971', cost: 4, icon: 'crate', desc: 'Care package for colonized worlds showing an amber supply glow.' },
     { id: 'station_core', label: 'Station Core', color: '#89d2d8', cost: 14, icon: 'station', desc: 'Deploy anywhere in deep space to create a dockable manmade planet.' },
-    { id: 'station_fuel', label: 'Refuel Tank Module', color: '#9ee0c9', cost: 8, icon: 'fuel', desc: 'Add to a Space Station to expand its fuel reserve.' },
-    { id: 'station_depot', label: 'Resource Depot Module', color: '#f6df9b', cost: 10, icon: 'gem', desc: 'Add to a Space Station to deposit Star Gems without flying back to Earth.' },
-    { id: 'station_hub', label: 'Supply Hub Module', color: '#f2b5c4', cost: 12, icon: 'wrench', desc: 'Add to a Space Station to open the Shipyard and load Supply Packs remotely.' }
+    { id: 'station_fuel', label: 'Refuel Tank Module', color: '#89d2d8', cost: 8, icon: 'station_fuel', desc: 'Add to a Space Station to expand its fuel reserve.' },
+    { id: 'station_depot', label: 'Resource Depot Module', color: '#a5a5a7', cost: 10, icon: 'station_depot', desc: 'Add to a Space Station to deposit Star Gems without flying back to Earth.' },
+    { id: 'station_hub', label: 'Supply Hub Module', color: '#8b9aab', cost: 12, icon: 'station_hub', desc: 'Add to a Space Station to open the Shipyard and load Supply Packs remotely.' }
   ];
 
   const CUTE_NAMES = [
@@ -803,6 +918,9 @@
   const MAX_STACK = 3;
   const OUTER_RIM_DIST = 3250;
   const NEXT_SYSTEM_STEP = 4200;
+  const devParams = new URLSearchParams(window.location.search);
+  const devEnabled = devParams.get('dev') === '1';
+  const devSandbox = devEnabled && devParams.get('sandbox') === '1';
 
   const state = {
     view: 'surface',
@@ -906,7 +1024,7 @@
         x: 470, y: -220, radius: 38, ringRadius: 112,
         color: '#f2b5c4', accent: '#f6c2a0', skyTop: '#3a2d4c', skyBot: '#8c5d7c',
         ground: '#e39cb0', groundDark: '#c47b90',
-        discovered: false, groundSlots: 5, habs: [], pop: 0, gemColor: '#ffe0a3', gemValue: 2,
+        discovered: false, groundSlots: 6, habs: [], pop: 0, gemColor: '#ffe0a3', gemValue: 2,
         nodes: [], needsSupply: false, supplyTimer: 55
       },
       {
@@ -914,7 +1032,7 @@
         x: -960, y: 620, radius: 44, ringRadius: 118,
         color: '#9ee0c9', accent: '#89d2d8', skyTop: '#1f3642', skyBot: '#3f7b7a',
         ground: '#7ec9b0', groundDark: '#5da68e',
-        discovered: false, groundSlots: 5, habs: [], pop: 0, gemColor: '#c2f7ff', gemValue: 2,
+        discovered: false, groundSlots: 6, habs: [], pop: 0, gemColor: '#c2f7ff', gemValue: 2,
         nodes: [], needsSupply: false, supplyTimer: 60
       },
       {
@@ -930,7 +1048,7 @@
         x: -2220, y: -950, radius: 44, ringRadius: 120,
         color: '#b2b8f5', accent: '#f2b5c4', skyTop: '#232645', skyBot: '#575896',
         ground: '#959ce0', groundDark: '#737ac0',
-        discovered: false, groundSlots: 5, habs: [], pop: 0, gemColor: '#9ee0c9', gemValue: 4,
+        discovered: false, groundSlots: 6, habs: [], pop: 0, gemColor: '#9ee0c9', gemValue: 4,
         nodes: [], needsSupply: false, supplyTimer: 70
       },
       {
@@ -978,7 +1096,7 @@
         radius: 42 + (i % 2) * 8, ringRadius: 122 + (i % 2) * 10,
         color: pal.color, accent: pal.accent, skyTop: pal.skyTop, skyBot: pal.skyBot,
         ground: pal.ground, groundDark: pal.groundDark,
-        discovered: false, groundSlots: 5 + (i % 2), habs: [], pop: 0,
+        discovered: false, groundSlots: 6, habs: [], pop: 0,
         gemColor: pal.gem, gemValue: 5 + state.systemsDiscovered,
         nodes: [], needsSupply: false, supplyTimer: 75
       };
@@ -1683,9 +1801,10 @@
           const id = ship.slots[i];
           const sl = document.createElement('div');
           sl.className = 'cargo-slot' + (id ? ' filled' : '');
-          if (id === 'hab') sl.innerHTML = ICONS.hab('#f2b5c4');
-          else if (id === 'supply_pack') sl.innerHTML = ICONS.crate('#f5b971');
-          else if (id) sl.innerHTML = ICONS.station('#89d2d8');
+          if (id) {
+            const module = MODULE_ITEMS.find(item => item.id === id);
+            sl.innerHTML = module ? ICONS[module.icon](module.color) : ICONS.station('#89d2d8');
+          }
           strip.appendChild(sl);
         }
       }
@@ -1724,33 +1843,428 @@
   }
 
   // ==================== RENDERING ====================
-  function drawShipVector(type, color, scale) {
+  function drawShipVector(type, color, scale, ctx = canvas.getContext('2d')) {
     ctx.save();
     ctx.scale(scale, scale);
     ctx.lineJoin = 'round';
     ctx.lineCap = 'round';
     if (type === 'scout') {
-      ctx.fillStyle = color;
-      ctx.beginPath(); ctx.moveTo(15, 0); ctx.lineTo(-10, -10); ctx.lineTo(-6, 0); ctx.lineTo(-10, 10); ctx.closePath(); ctx.fill();
-      ctx.fillStyle = '#252b44'; ctx.beginPath(); ctx.arc(3, 0, 3.2, 0, Math.PI * 2); ctx.fill();
+      // Art is drawn nose-up in a 120x132 box; turn, shrink and center it
+      ctx.save();
+      ctx.rotate(Math.PI / 2);
+      ctx.scale(0.29, 0.29);
+      ctx.translate(-60, -68);
+      const part = (d, fill) => { ctx.fillStyle = fill; ctx.fill(new Path2D(d)); };
+      part('M60 12L96 99L91 112L71 101L60 96L49 101L29 112L24 99Z', color); // hull
+      part('M60 12L60 96L24 99Z', 'rgba(255,255,255,0.27)'); // left face
+      part('M60 12L96 99L60 96Z', 'rgba(25,30,48,0.12)'); // right face
+      part('M48 73L24 99L29 112L53 94Z', 'rgba(255,255,255,0.20)'); // left fin
+      part('M72 73L96 99L91 112L67 94Z', 'rgba(25,30,48,0.13)'); // right fin
+      part('M60 22L70 53L68 96L60 106L52 96L50 53Z', 'rgba(255,255,255,0.30)'); // spine
+      part('M60 24L60 105L52 96L50 53Z', 'rgba(25,30,48,0.19)'); // spine shade
+      ctx.fillStyle = '#24324f'; ctx.beginPath(); ctx.arc(60, 62, 10, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#afd5e6'; ctx.beginPath(); ctx.arc(57, 59, 2.6, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#59677a'; ctx.beginPath(); ctx.roundRect(56, 100, 8, 8, 2); ctx.fill();
+      ctx.restore();
     } else if (type === 'supply') {
+      // Short mounts tuck under both the hull and the outboard engines.
+      for (const side of [-1, 1]) {
+        const y = side * 14;
+        ctx.fillStyle = color;
+        ctx.fillRect(-10, side * 10 - 2, 6, 4);
+        ctx.fillStyle = 'rgba(25,30,48,0.35)';
+        ctx.fillRect(-10, side * 10 - 2, 6, 4);
+
+        // Recessed aft outlet and rounded nacelle casing.
+        ctx.fillStyle = '#252b44';
+        ctx.beginPath(); ctx.roundRect(-18, y - 2, 3, 4, 0.8); ctx.fill();
+        ctx.fillStyle = color;
+        ctx.beginPath(); ctx.roundRect(-16.5, y - 3, 17, 6, 2.3); ctx.fill();
+        ctx.fillStyle = 'rgba(255,255,255,0.22)';
+        ctx.beginPath(); ctx.roundRect(-15, y - 2.6, 13.5, 1.6, 0.8); ctx.fill();
+        ctx.fillStyle = 'rgba(25,30,48,0.19)';
+        ctx.beginPath(); ctx.roundRect(-15, y + 0.8, 14, 2, 1); ctx.fill();
+      }
+
+      // Broad, flat-sided hull with softly chamfered stern and a blunt bow.
       ctx.fillStyle = color;
-      ctx.beginPath(); ctx.roundRect(-14, -10, 26, 20, 6); ctx.fill();
+      ctx.beginPath();
+      ctx.moveTo(-15, -6.5); ctx.lineTo(-12, -9); ctx.lineTo(9, -9);
+      ctx.lineTo(13.5, -7); ctx.lineTo(17, -4); ctx.lineTo(17, 4);
+      ctx.lineTo(13.5, 7); ctx.lineTo(9, 9); ctx.lineTo(-12, 9);
+      ctx.lineTo(-15, 6.5); ctx.closePath(); ctx.fill();
+
+      // Soft deck lighting and shaded lower side.
+      ctx.fillStyle = 'rgba(255,255,255,0.17)';
+      ctx.beginPath(); ctx.moveTo(-12, -9); ctx.lineTo(9, -9);
+      ctx.lineTo(13.5, -7); ctx.lineTo(12, -3);
+      ctx.lineTo(-13, -3); ctx.lineTo(-15, -6.5);
+      ctx.closePath(); ctx.fill();
+      ctx.fillStyle = 'rgba(25,30,48,0.19)';
+      ctx.beginPath(); ctx.moveTo(-13, 3); ctx.lineTo(12, 3);
+      ctx.lineTo(13.5, 7); ctx.lineTo(9, 9);
+      ctx.lineTo(-12, 9); ctx.lineTo(-15, 6.5);
+      ctx.closePath(); ctx.fill();
+
+      // A small stern machinery housing: a static structure, not exhaust.
+      ctx.fillStyle = 'rgba(30,34,53,0.35)';
+      ctx.beginPath(); ctx.roundRect(-15, -5, 4.5, 10, 1.2); ctx.fill();
+      ctx.fillStyle = 'rgba(247,234,217,0.35)';
+      ctx.fillRect(-13.9, -3.2, 0.75, 6.4);
+
+      // Three cargo bays, like holds on a little freighter.
+      ctx.fillStyle = 'rgba(30,34,53,0.56)';
+      ctx.beginPath(); ctx.roundRect(-9, -6.3, 17.3, 12.6, 2.1); ctx.fill();
+      ctx.fillStyle = 'rgba(255,255,255,0.09)';
+      ctx.beginPath(); ctx.roundRect(-7.8, -5.2, 14.9, 2, 0.7); ctx.fill();
+      ctx.strokeStyle = 'rgba(247,234,217,0.30)'; ctx.lineWidth = 0.8;
+      ctx.beginPath(); ctx.moveTo(-3.4, -5.1); ctx.lineTo(-3.4, 5.1);
+      ctx.moveTo(2.3, -5.1); ctx.lineTo(2.3, 5.1); ctx.stroke();
+
+      // Bridge / wheelhouse at the blunt forward bow.
       ctx.fillStyle = '#f7ead9';
-      ctx.beginPath(); ctx.moveTo(12, -6); ctx.lineTo(18, 0); ctx.lineTo(12, 6); ctx.closePath(); ctx.fill();
-      ctx.fillStyle = 'rgba(30,34,53,0.34)'; ctx.fillRect(-10, -6, 16, 12);
+      ctx.beginPath(); ctx.moveTo(10.8, -5.5); ctx.lineTo(14, -5.5);
+      ctx.lineTo(17, -3.1); ctx.lineTo(17, 3.1);
+      ctx.lineTo(14, 5.5); ctx.lineTo(10.8, 5.5);
+      ctx.closePath(); ctx.fill();
+      ctx.fillStyle = 'rgba(25,30,48,0.12)';
+      ctx.beginPath(); ctx.moveTo(10.8, 0); ctx.lineTo(17, 0);
+      ctx.lineTo(17, 3.1); ctx.lineTo(14, 5.5);
+      ctx.lineTo(10.8, 5.5); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = '#252b44';
+      ctx.beginPath(); ctx.roundRect(13.8, -2.2, 2, 4.4, 0.8); ctx.fill();
+      ctx.fillStyle = 'rgba(190,220,245,0.7)';
+      ctx.fillRect(14.2, -1.6, 0.6, 1.1);
     } else if (type === 'transport') {
-      ctx.fillStyle = color; ctx.beginPath(); ctx.ellipse(0, 0, 15, 9.5, 0, 0, Math.PI * 2); ctx.fill();
-      ctx.fillStyle = '#f6df9b'; ctx.fillRect(-6, -2.5, 4, 5); ctx.fillRect(0, -2.5, 4, 5); ctx.fillRect(6, -2.5, 4, 5);
-    } else if (type === 'sail') {
-      ctx.fillStyle = 'rgba(216,180,248,0.42)';
-      ctx.beginPath(); ctx.moveTo(10, 0); ctx.lineTo(-14, -18); ctx.lineTo(-8, 0); ctx.lineTo(-14, 18); ctx.closePath(); ctx.fill();
+      // Small integrated aft thrusters sit beneath the passenger hull.
+      for (const side of [-1, 1]) {
+        ctx.fillStyle = '#252b44';
+        ctx.beginPath(); ctx.roundRect(-17, side * 6.8 - 1.5, 2.5, 3, 0.7); ctx.fill();
+        ctx.fillStyle = color;
+        ctx.beginPath(); ctx.roundRect(-15.5, side * 6.8 - 2, 7, 4, 1.5); ctx.fill();
+        ctx.fillStyle = 'rgba(25,30,48,0.18)';
+        ctx.fillRect(-14.5, side * 6.8 + 0.5, 5, 1);
+      }
+
+      // Rounded passenger hull with a chamfered stern and faceted bow.
       ctx.fillStyle = color;
-      ctx.beginPath(); ctx.moveTo(16, 0); ctx.lineTo(-6, -6); ctx.lineTo(-4, 0); ctx.lineTo(-6, 6); ctx.closePath(); ctx.fill();
+      ctx.beginPath();
+      ctx.moveTo(-15, -5.5); ctx.quadraticCurveTo(-14, -8.5, -10.5, -8.7);
+      ctx.lineTo(8.5, -8.7); ctx.quadraticCurveTo(11.5, -8.5, 13.5, -6.2);
+      ctx.lineTo(17, -3.2); ctx.lineTo(17, 3.2); ctx.lineTo(13.5, 6.2);
+      ctx.quadraticCurveTo(11.5, 8.5, 8.5, 8.7); ctx.lineTo(-10.5, 8.7);
+      ctx.quadraticCurveTo(-14, 8.5, -15, 5.5); ctx.closePath(); ctx.fill();
+
+      ctx.fillStyle = 'rgba(255,255,255,0.19)';
+      ctx.beginPath(); ctx.moveTo(-12.5, -8.2); ctx.lineTo(8.5, -8.2);
+      ctx.quadraticCurveTo(11, -8, 13, -6); ctx.lineTo(10, -3.5);
+      ctx.lineTo(-13.5, -3.5); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = 'rgba(25,30,48,0.17)';
+      ctx.beginPath(); ctx.moveTo(-13.5, 3.5); ctx.lineTo(10, 3.5);
+      ctx.lineTo(13, 6); ctx.quadraticCurveTo(11, 8, 8.5, 8.2);
+      ctx.lineTo(-12.5, 8.2); ctx.closePath(); ctx.fill();
+
+      // Recessed cabin panel frames three dark passenger windows.
+      ctx.fillStyle = 'rgba(25,30,48,0.16)';
+      ctx.beginPath(); ctx.roundRect(-10.5, -5.3, 19.5, 10.6, 2.2); ctx.fill();
+      ctx.strokeStyle = 'rgba(255,255,255,0.25)'; ctx.lineWidth = 0.6;
+      ctx.beginPath(); ctx.roundRect(-10.5, -5.3, 19.5, 10.6, 2.2); ctx.stroke();
+      for (const x of [-7, -1, 5]) {
+        ctx.fillStyle = '#252b44';
+        ctx.beginPath(); ctx.roundRect(x, -2.5, 3.7, 5, 1); ctx.fill();
+        ctx.fillStyle = 'rgba(190,220,245,0.42)';
+        ctx.fillRect(x + 0.65, -1.8, 0.7, 1.2);
+      }
+
+      // Cream bridge caps the forward end of the cabin.
+      ctx.fillStyle = '#f7ead9';
+      ctx.beginPath(); ctx.moveTo(10.5, -5.2); ctx.lineTo(13.5, -5.2);
+      ctx.lineTo(17, -2.8); ctx.lineTo(17, 2.8);
+      ctx.lineTo(13.5, 5.2); ctx.lineTo(10.5, 5.2);
+      ctx.closePath(); ctx.fill();
+      ctx.fillStyle = 'rgba(25,30,48,0.12)';
+      ctx.beginPath(); ctx.moveTo(10.5, 0); ctx.lineTo(17, 0);
+      ctx.lineTo(17, 2.8); ctx.lineTo(13.5, 5.2);
+      ctx.lineTo(10.5, 5.2); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = '#252b44';
+      ctx.beginPath(); ctx.roundRect(13.6, -2.1, 2, 4.2, 0.8); ctx.fill();
+    } else if (type === 'tanker') {
+      // Broad collar joins one centered propulsion unit to the tank.
+      ctx.fillStyle = '#656872';
+      ctx.beginPath(); ctx.roundRect(-15.5, -6, 6, 12, 2); ctx.fill();
+
+      // Substantial rounded housing with a single dark aft nozzle.
+      ctx.fillStyle = '#90939b';
+      ctx.beginPath(); ctx.roundRect(-20, -4.8, 7.5, 9.6, 2); ctx.fill();
+      ctx.fillStyle = 'rgba(255,255,255,0.22)';
+      ctx.beginPath(); ctx.roundRect(-19, -4.2, 5.5, 2, 0.9); ctx.fill();
+      ctx.fillStyle = 'rgba(25,30,48,0.24)';
+      ctx.beginPath(); ctx.roundRect(-19, 2, 5.5, 2.2, 0.9); ctx.fill();
+      ctx.fillStyle = '#252b44';
+      ctx.beginPath(); ctx.roundRect(-21, -3.3, 2.5, 6.6, 1); ctx.fill();
+
+      // One large rounded fuel vessel dominates the silhouette.
+      ctx.fillStyle = color;
+      ctx.beginPath(); ctx.roundRect(-11.5, -8.7, 21, 17.4, 8.2); ctx.fill();
+      ctx.fillStyle = 'rgba(255,255,255,0.24)';
+      ctx.beginPath(); ctx.roundRect(-9.5, -7, 17, 5.2, 2.5); ctx.fill();
+      ctx.fillStyle = 'rgba(25,30,48,0.17)';
+      ctx.beginPath(); ctx.roundRect(-9.5, 2.1, 17, 4.9, 2.4); ctx.fill();
+
+      // Two restrained bands follow the tank's curved cross section.
+      for (const x of [-4.3, 3.1]) {
+        ctx.strokeStyle = 'rgba(25,30,48,0.31)'; ctx.lineWidth = 1.5;
+        ctx.beginPath(); ctx.moveTo(x, -8.3);
+        ctx.quadraticCurveTo(x - 1, 0, x, 8.3); ctx.stroke();
+        ctx.strokeStyle = 'rgba(255,255,255,0.23)'; ctx.lineWidth = 0.7;
+        ctx.beginPath(); ctx.moveTo(x + 1.1, -8.1);
+        ctx.quadraticCurveTo(x + 0.2, 0, x + 1.1, 8.1); ctx.stroke();
+      }
+      ctx.strokeStyle = 'rgba(25,30,48,0.42)'; ctx.lineWidth = 0.85;
+      ctx.beginPath(); ctx.roundRect(-11.5, -8.7, 21, 17.4, 8.2); ctx.stroke();
+
+      // A smaller cream cab caps the forward end of the fuel vessel.
+      ctx.fillStyle = '#f7ead9';
+      ctx.beginPath(); ctx.moveTo(8.5, -5.2); ctx.lineTo(12, -5.2);
+      ctx.lineTo(16.5, -3); ctx.lineTo(17.5, -1.8);
+      ctx.lineTo(17.5, 1.8); ctx.lineTo(16.5, 3);
+      ctx.lineTo(12, 5.2); ctx.lineTo(8.5, 5.2);
+      ctx.closePath(); ctx.fill();
+      ctx.fillStyle = 'rgba(25,30,48,0.14)';
+      ctx.beginPath(); ctx.moveTo(8.5, 0); ctx.lineTo(17.5, 0);
+      ctx.lineTo(17.5, 1.8); ctx.lineTo(16.5, 3);
+      ctx.lineTo(12, 5.2); ctx.lineTo(8.5, 5.2);
+      ctx.closePath(); ctx.fill();
+      ctx.fillStyle = '#252b44';
+      ctx.beginPath(); ctx.roundRect(13.8, -2, 2.2, 4, 0.8); ctx.fill();
+      ctx.fillStyle = 'rgba(190,220,245,0.62)';
+      ctx.fillRect(14.3, -1.5, 0.65, 1);
+    } else if (type === 'sail') {
+      // Translucent membranes keep the original swept silhouette.
+      ctx.save();
+      ctx.fillStyle = color;
+      const sailAlpha = ctx.globalAlpha;
+      for (const side of [-1, 1]) {
+        ctx.globalAlpha = sailAlpha * (side < 0 ? 0.57 : 0.48);
+        ctx.beginPath();
+        ctx.moveTo(10, 0);
+        ctx.lineTo(-14, side * 18);
+        ctx.lineTo(-8, 0);
+        ctx.closePath();
+        ctx.fill();
+      }
+      ctx.restore();
+
+      // A fold and a fine support spar give each sail some tension.
+      for (const side of [-1, 1]) {
+        ctx.fillStyle = 'rgba(255,255,255,0.14)';
+        ctx.beginPath();
+        ctx.moveTo(10, 0);
+        ctx.lineTo(-14, side * 18);
+        ctx.lineTo(-5, side * 4.5);
+        ctx.closePath();
+        ctx.fill();
+      }
+      ctx.strokeStyle = 'rgba(247,234,217,0.46)';
+      ctx.lineWidth = 0.75;
+      ctx.beginPath();
+      ctx.moveTo(-13, -16.2);
+      ctx.lineTo(-5, 0);
+      ctx.lineTo(-13, 16.2);
+      ctx.moveTo(-8, 0);
+      ctx.lineTo(13, 0);
+      ctx.stroke();
+
+      // Slim fuselage, rear control housing, and a dark sensor window.
+      ctx.fillStyle = 'rgba(74,68,102,0.95)';
+      ctx.beginPath();
+      ctx.roundRect(-9.2, -1.7, 5, 3.4, 0.9);
+      ctx.fill();
+      ctx.fillStyle = color;
+      ctx.beginPath();
+      ctx.moveTo(16, 0);
+      ctx.quadraticCurveTo(5, -3.8, 0, -3.8);
+      ctx.quadraticCurveTo(-6.5, -3.8, -6.5, 0);
+      ctx.quadraticCurveTo(-6.5, 3.8, 0, 3.8);
+      ctx.quadraticCurveTo(5, 3.8, 16, 0);
+      ctx.fill();
+      ctx.fillStyle = 'rgba(255,255,255,0.28)';
+      ctx.beginPath();
+      ctx.moveTo(-4.8, -1.3);
+      ctx.quadraticCurveTo(-1, -4.6, 12, -0.6);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = '#252b44';
+      ctx.beginPath();
+      ctx.roundRect(-0.4, -1.45, 4.6, 2.9, 1.2);
+      ctx.fill();
+      ctx.fillStyle = 'rgba(190,220,245,0.7)';
+      ctx.fillRect(0.7, -0.9, 1, 0.75);
     } else {
       ctx.fillStyle = color; ctx.beginPath(); ctx.roundRect(-15, -8, 22, 16, 7); ctx.fill();
       ctx.fillStyle = '#f7ead9'; ctx.beginPath(); ctx.arc(8, 0, 7, 0, Math.PI * 2); ctx.fill();
       ctx.fillStyle = '#252b44'; ctx.beginPath(); ctx.arc(8, 0, 3, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  // Draw at the local origin so other views can reuse the station artwork.
+  function drawStationVector(ctx, modules) {
+    const counts = { fuel: 0, hub: 0, depot: 0 };
+    for (const id of modules) {
+      if (Object.hasOwn(counts, id)) counts[id]++;
+    }
+
+    function roundedBlock(x, y, width, height, radius, color) {
+      ctx.fillStyle = color;
+      ctx.beginPath();
+      ctx.roundRect(x, y, width, height, radius);
+      ctx.fill();
+    }
+
+    function disk(x, y, radius, color) {
+      ctx.fillStyle = color;
+      ctx.beginPath();
+      ctx.arc(x, y, radius, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    ctx.save();
+    // Four collars share the same shape, including the reserved port on the left.
+    for (let port = 0; port < 4; port++) {
+      ctx.save();
+      ctx.rotate(port * Math.PI / 2);
+      roundedBlock(-5.5, -23, 11, 12, 3, '#78848f');
+      roundedBlock(-5.5, -23, 11, 4, 1.7, '#b8c9c9');
+      ctx.restore();
+    }
+
+    if (counts.fuel > 0) {
+      roundedBlock(-10, -42, 20, 21, 7, '#4a8893');
+      roundedBlock(-8.5, -41, 17, 17.5, 6, '#89d2d8');
+      roundedBlock(-6, -38, 3, 12, 1.5, 'rgba(255,255,255,0.32)');
+      roundedBlock(-9, -36, 18, 1.6, 0.6, 'rgba(37,43,68,0.28)');
+      roundedBlock(-9, -29, 18, 1.6, 0.6, 'rgba(37,43,68,0.28)');
+    }
+
+    if (counts.hub > 0) {
+      roundedBlock(21, -9.5, 19, 19, 4.5, '#8b9aab');
+      roundedBlock(22, -9, 17, 5, 2.5, '#bfcdd2');
+      roundedBlock(26, -5, 9, 10, 2, '#303b52');
+      roundedBlock(28, -3.1, 5, 1.5, 0.6, '#89d2d8');
+    }
+
+    if (counts.depot > 0) {
+      roundedBlock(-10.5, 21, 21, 17, 4, '#777c88');
+      roundedBlock(-8.5, 22.5, 17, 13, 3, '#a5a5a7');
+      roundedBlock(-6, 26, 12, 7, 1.6, '#676173');
+      roundedBlock(-6, 27, 12, 2.2, 0.8, '#edc589');
+    }
+
+    // Cream rim, teal viewport frame, and offset reflection.
+    disk(0, 0, 16, '#a5a6ac');
+    disk(0, -0.9, 14.8, '#f7ead9');
+    disk(0, 0, 10.6, '#85b9be');
+    disk(0, 0, 8.3, '#252b44');
+    disk(-2.8, -2.9, 2.1, '#afd5e6');
+
+    function duplicateBadge(count, x, y) {
+      if (count < 2) return;
+      const label = '×' + count;
+      ctx.font = '600 8px -apple-system, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      const width = Math.ceil(ctx.measureText(label).width) + 5;
+      roundedBlock(x - width / 2, y - 5, width, 10, 3, '#303b52');
+      ctx.fillStyle = '#f7ead9';
+      ctx.fillText(label, x, y);
+    }
+
+    duplicateBadge(counts.fuel, 9, -38);
+    duplicateBadge(counts.hub, 38, -7);
+    duplicateBadge(counts.depot, 10, 35);
+    ctx.restore();
+  }
+
+  const PLANET_TEXTURE_PROFILES = {
+    rolling: { bands: 3, bend: 0.24, width: 0.24, facets: 1, streaks: 0, opacity: 0.16 },
+    strata: { bands: 5, bend: 0.13, width: 0.13, facets: 1, streaks: 0, opacity: 0.19 },
+    mineral: { bands: 2, bend: 0.17, width: 0.2, facets: 4, streaks: 0, opacity: 0.18 },
+    sediment: { bands: 4, bend: 0.09, width: 0.18, facets: 1, streaks: 2, opacity: 0.18 },
+    wisps: { bands: 3, bend: 0.3, width: 0.13, facets: 1, streaks: 1, opacity: 0.14 },
+    layers: { bands: 4, bend: 0.23, width: 0.21, facets: 2, streaks: 0, opacity: 0.17 }
+  };
+  const HOME_TEXTURE_FAMILIES = {
+    earth: 'rolling', corala: 'strata', mintra: 'mineral',
+    solis: 'sediment', vesper: 'wisps', halcyon: 'layers'
+  };
+  const planetTextureCache = new Map();
+
+  function getPlanetTexture(id) {
+    if (planetTextureCache.has(id)) return planetTextureCache.get(id);
+    // A small seeded generator keeps geometry independent of frame and visit order.
+    let seed = 2166136261;
+    for (const character of id) seed = Math.imul(seed ^ character.charCodeAt(0), 16777619);
+    const random = () => {
+      seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+      return seed / 4294967296;
+    };
+    const families = Object.keys(PLANET_TEXTURE_PROFILES);
+    const family = HOME_TEXTURE_FAMILIES[id] || families[Math.floor(random() * families.length)];
+    const profile = PLANET_TEXTURE_PROFILES[family];
+    const texture = { angle: (random() - 0.5) * 0.5, opacity: profile.opacity * (0.85 + random() * 0.3), paths: [] };
+    for (let i = 0; i < profile.bands; i++) {
+      const y = -0.72 + i * 1.55 / profile.bands;
+      const bend = (random() - 0.5) * profile.bend * 2;
+      const width = profile.width * (0.7 + random() * 0.6);
+      const path = new Path2D();
+      path.moveTo(-1.5, y);
+      path.bezierCurveTo(-0.6, y + bend, 0.1, y - bend, 1.5, y + bend);
+      path.lineTo(1.5, y + bend + width);
+      path.bezierCurveTo(0.1, y - bend + width, -0.6, y + bend + width, -1.5, y + width);
+      path.closePath();
+      texture.paths.push({ path, light: i % 2 === 0, alpha: 1 });
+    }
+    for (let i = 0; i < profile.facets; i++) {
+      const x = (random() - 0.5) * 1.5;
+      const y = (random() - 0.5) * 1.2;
+      const size = 0.22 + random() * 0.28;
+      const path = new Path2D();
+      path.moveTo(x - size, y);
+      path.lineTo(x - size * 0.2, y - size * 0.5);
+      path.lineTo(x + size, y - size * 0.2);
+      path.lineTo(x + size * 0.6, y + size * 0.7);
+      path.lineTo(x - size * 0.5, y + size * 0.5);
+      path.closePath();
+      texture.paths.push({ path, light: i % 2 === 0, alpha: 0.55 });
+    }
+    for (let i = 0; i < profile.streaks; i++) {
+      const y = -0.25 + random() * 0.9;
+      const path = new Path2D();
+      path.moveTo(-0.7, y);
+      path.quadraticCurveTo(-0.2, y - 0.08, 0.65, y + 0.04);
+      path.quadraticCurveTo(-0.2, y - 0.02, -0.7, y);
+      texture.paths.push({ path, light: true, alpha: 0.7 });
+    }
+    planetTextureCache.set(id, texture);
+    return texture;
+  }
+
+  function drawPlanetTexture(planet, x, y, radius, surface = false) {
+    const texture = getPlanetTexture(planet.id);
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(x, y, radius, 0, Math.PI * 2);
+    ctx.clip();
+    // Shift the landing motifs down, leaving the colony's horizon quiet.
+    ctx.translate(x, y + (surface ? radius * 0.3 : 0));
+    ctx.scale(radius, radius);
+    ctx.rotate(texture.angle);
+    for (const part of texture.paths) {
+      ctx.globalAlpha = texture.opacity * part.alpha * (surface ? 0.8 : 1);
+      ctx.fillStyle = part.light ? planet.ground : planet.groundDark;
+      if (part.light && surface) ctx.fillStyle = '#f7ead9';
+      ctx.fill(part.path);
     }
     ctx.restore();
   }
@@ -1779,7 +2293,7 @@
     ctx.save();
     ctx.translate(W * 0.5 - state.camera.x, H * 0.5 - state.camera.y);
 
-    // Manmade-Planet Space Stations
+    // Space stations
     for (let i = 0; i < state.stations.length; i++) {
       const st = state.stations[i];
       ctx.save();
@@ -1791,16 +2305,11 @@
 
       ctx.save();
       ctx.translate(st.x, st.y);
-      ctx.fillStyle = '#f7ead9';
-      ctx.beginPath(); ctx.roundRect(-24, -8, 48, 16, 6); ctx.fill();
-      ctx.fillStyle = '#89d2d8';
-      ctx.beginPath(); ctx.arc(0, 0, 12, 0, Math.PI * 2); ctx.fill();
-      ctx.fillStyle = '#252b44';
-      ctx.beginPath(); ctx.arc(0, 0, 5, 0, Math.PI * 2); ctx.fill();
+      drawStationVector(ctx, st.modules);
       ctx.fillStyle = 'rgba(247, 234, 217, 0.9)';
       ctx.font = '600 11px -apple-system, sans-serif';
       ctx.textAlign = 'center';
-      ctx.fillText(st.name, 0, 32);
+      ctx.fillText(st.name, 0, st.modules.includes('depot') ? 52 : 36);
       ctx.restore();
     }
 
@@ -1834,6 +2343,7 @@
         pg.addColorStop(1, p.color);
         ctx.fillStyle = pg;
         ctx.beginPath(); ctx.arc(p.x, p.y, p.radius, 0, Math.PI * 2); ctx.fill();
+        drawPlanetTexture(p, p.x, p.y, p.radius);
         ctx.fillStyle = 'rgba(247, 234, 217, 0.92)';
         ctx.font = '600 12px -apple-system, sans-serif';
         ctx.textAlign = 'center';
@@ -1915,11 +2425,143 @@
     }
   }
 
+  function drawLandingPad() {
+    // The wider base sinks into the curve of the ground.
+    ctx.fillStyle = '#858992';
+    ctx.beginPath();
+    ctx.moveTo(-40, -7);
+    ctx.lineTo(40, -7);
+    ctx.quadraticCurveTo(43, -7, 45, -4);
+    ctx.lineTo(53, 9);
+    ctx.quadraticCurveTo(56, 13, 51, 13);
+    ctx.lineTo(-51, 13);
+    ctx.quadraticCurveTo(-56, 13, -53, 9);
+    ctx.lineTo(-45, -4);
+    ctx.quadraticCurveTo(-43, -7, -40, -7);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.fillStyle = '#b7bbc1';
+    ctx.beginPath();
+    ctx.roundRect(-42, -7, 84, 4, 2);
+    ctx.fill();
+
+    ctx.fillStyle = '#565a64';
+    ctx.beginPath();
+    ctx.moveTo(-50, 4);
+    ctx.lineTo(50, 4);
+    ctx.lineTo(53, 9);
+    ctx.quadraticCurveTo(56, 13, 51, 13);
+    ctx.lineTo(-51, 13);
+    ctx.quadraticCurveTo(-56, 13, -53, 9);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.fillStyle = '#717681';
+    for (const x of [-34, -8, 18]) {
+      ctx.beginPath();
+      ctx.roundRect(x, 7, 16, 3, 0.8);
+      ctx.fill();
+    }
+  }
+
+  function drawEarthGantry() {
+    // A short inward arm stops clear of the widest ship.
+    ctx.fillStyle = '#686d77';
+    ctx.beginPath(); ctx.roundRect(43, -34, 18, 8, 2.5); ctx.fill();
+    ctx.fillStyle = '#92969e';
+    ctx.beginPath(); ctx.roundRect(44, -34, 13, 2.5, 1); ctx.fill();
+
+    ctx.fillStyle = '#757983';
+    ctx.beginPath(); ctx.roundRect(54, -46, 16, 57, 4); ctx.fill();
+    ctx.fillStyle = '#a6aab1';
+    ctx.beginPath(); ctx.roundRect(56, -44, 5, 49, 2); ctx.fill();
+    ctx.fillStyle = '#555a64';
+    ctx.beginPath(); ctx.roundRect(54, 4, 16, 8, 2); ctx.fill();
+
+    ctx.fillStyle = '#883c47';
+    ctx.beginPath(); ctx.roundRect(58.5, -51, 7, 6, 2.5); ctx.fill();
+    const blink = (1 + Math.cos(state.time * Math.PI)) / 2;
+    ctx.fillStyle = 'rgba(255,112,118,' + (0.12 + 0.8 * blink ** 3) + ')';
+    ctx.beginPath(); ctx.roundRect(59.5, -50.5, 5, 4.5, 2); ctx.fill();
+  }
+
+  // Rear extents in ship-local units for surface clearance at either bob extreme.
+  const SHIP_REAR_EXTENT = { scout: 12.76, supply: 18, transport: 17, tanker: 21, sail: 14 };
+
+  function renderStationBerth(station, ship) {
+    ctx.fillStyle = '#1e263b';
+    ctx.fillRect(0, 0, W, H);
+    for (const star of state.stars) {
+      ctx.fillStyle = 'rgba(247,234,217,0.35)';
+      ctx.beginPath();
+      ctx.arc((star.x + 2100) / 4200 * W, (star.y + 2100) / 4200 * H, star.r * 0.7, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    const berthY = H * 0.44;
+    const scale = Math.min(2.5, W / 180, H / 200);
+    const coreX = W - 5 * scale;
+    const coreRadius = 26 * scale;
+    const portX = coreX - coreRadius;
+    // Match the coupling to each central rear structure, clear of the wings.
+    const rear = { scout: 11.6, supply: 15, transport: 15, tanker: 21, sail: 9.2 };
+    const couplingX = portX - 16 * scale;
+    const shipX = couplingX - rear[ship.type] * scale;
+
+    // One left docking port, layered beneath the cropped circular core.
+    ctx.fillStyle = '#78848f';
+    ctx.beginPath();
+    ctx.roundRect(portX - 10 * scale, berthY - 7 * scale, 14 * scale, 14 * scale, 3 * scale);
+    ctx.fill();
+    ctx.fillStyle = '#b8c9c9';
+    ctx.beginPath();
+    ctx.roundRect(portX - 10 * scale, berthY - 7 * scale, 3 * scale, 14 * scale, 1.5 * scale);
+    ctx.fill();
+    ctx.fillStyle = '#9aa5af';
+    ctx.beginPath();
+    ctx.roundRect(couplingX - 1, berthY - 3 * scale, 9 * scale, 6 * scale, 2 * scale);
+    ctx.fill();
+    ctx.fillStyle = '#596977';
+    ctx.beginPath();
+    ctx.roundRect(couplingX + 3 * scale, berthY - 3 * scale, 1.5 * scale, 6 * scale, 0.5 * scale);
+    ctx.fill();
+
+    // Use the map hub's rounded cream rim, teal frame, and dark viewport.
+    ctx.fillStyle = '#a5a6ac';
+    ctx.beginPath(); ctx.arc(coreX, berthY, coreRadius, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#f7ead9';
+    ctx.beginPath(); ctx.arc(coreX, berthY - 1.4 * scale, 24 * scale, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#85b9be';
+    ctx.beginPath(); ctx.arc(coreX, berthY, 17 * scale, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#252b44';
+    ctx.beginPath(); ctx.arc(coreX, berthY, 13.5 * scale, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#afd5e6';
+    ctx.beginPath(); ctx.arc(coreX - 5.5 * scale, berthY - 5 * scale, 2.7 * scale, 0, Math.PI * 2); ctx.fill();
+
+    ctx.save();
+    ctx.translate(shipX, berthY);
+    ctx.rotate(Math.PI);
+    drawShipVector(ship.type, SHIP_TYPES[ship.type].color, scale);
+    ctx.restore();
+
+    ctx.fillStyle = '#f7ead9';
+    ctx.textAlign = 'center';
+    ctx.font = '700 22px -apple-system, sans-serif';
+    ctx.fillText(station.name, W * 0.5, Math.min(126, H * 0.2));
+    ctx.font = '500 12px -apple-system, sans-serif';
+    ctx.fillText('Docked · Fuel ' + Math.round(station.fuelReserve) + '/' + station.fuelMax, W * 0.5, Math.min(146, H * 0.2 + 20));
+  }
+
   function renderSurface() {
     const ship = getActiveShip();
     if (!ship || !ship.landedOn) return;
     const b = getBody(ship.landedOn);
     if (!b) return;
+    if (b.isStation) {
+      renderStationBerth(b, ship);
+      return;
+    }
     const g = getSurfaceGeom();
 
     const sky = ctx.createLinearGradient(0, 0, 0, H);
@@ -1951,15 +2593,19 @@
     ctx.beginPath(); ctx.arc(g.cx, g.cy + 14, g.r * 1.01, Math.PI * 1.15, Math.PI * 1.85); ctx.fill();
     ctx.fillStyle = b.ground;
     ctx.beginPath(); ctx.arc(g.cx, g.cy, g.r, 0, Math.PI * 2); ctx.fill();
+    drawPlanetTexture(b, g.cx, g.cy, g.r, true);
 
     const padX = g.cx, padY = g.cy - g.r;
-    ctx.fillStyle = 'rgba(32, 37, 58, 0.46)';
-    ctx.beginPath(); ctx.roundRect(padX - 42, padY - 6, 84, 14, 6); ctx.fill();
+    ctx.save();
+    ctx.translate(padX, padY);
+    drawLandingPad();
+    if (b.isEarth) drawEarthGantry();
+    ctx.restore();
 
-    if (b.isEarth || b.isStation) {
+    if (b.isStation) {
       ctx.fillStyle = 'rgba(247, 234, 217, 0.88)';
       ctx.beginPath(); ctx.roundRect(padX + 54, padY - 54, 16, 54, 5); ctx.fill();
-      ctx.fillStyle = b.isStation ? '#89d2d8' : '#f6df9b';
+      ctx.fillStyle = '#89d2d8';
       ctx.beginPath(); ctx.arc(padX + 62, padY - 58, 6, 0, Math.PI * 2); ctx.fill();
     }
 
@@ -1978,12 +2624,23 @@
       }
 
       const groundHabs = b.habs.filter(h => h.level === 0);
-      ctx.strokeStyle = 'rgba(247, 234, 217, 0.56)'; ctx.lineWidth = 6;
       for (let i = 0; i < groundHabs.length - 1; i++) {
         const posA = getHabScreenPos(b, groundHabs[i].slot, 0);
         const posB = getHabScreenPos(b, groundHabs[i + 1].slot, 0);
-        if (Math.hypot(posA.x - posB.x, posA.y - posB.y) < 120) {
-          ctx.beginPath(); ctx.moveTo(posA.x, posA.y); ctx.lineTo(posB.x, posB.y); ctx.stroke();
+        const distance = Math.hypot(posA.x - posB.x, posA.y - posB.y);
+        if (distance < 120) {
+          const angle = Math.atan2(posB.y - posA.y, posB.x - posA.x);
+          ctx.save();
+          ctx.translate(posA.x, posA.y);
+          ctx.rotate(angle);
+          ctx.fillStyle = '#697786';
+          ctx.beginPath(); ctx.roundRect(12, -4.5, distance - 24, 9, 4.5); ctx.fill();
+          ctx.fillStyle = '#aebbc0';
+          ctx.beginPath(); ctx.roundRect(12, -4.5, distance - 24, 3, 1.5); ctx.fill();
+          ctx.fillStyle = '#465466';
+          ctx.fillRect(13, -4.5, 2.5, 9);
+          ctx.fillRect(distance - 15.5, -4.5, 2.5, 9);
+          ctx.restore();
         }
       }
 
@@ -1993,24 +2650,46 @@
         ctx.save();
         ctx.translate(pos.x, pos.y); ctx.rotate(pos.angle * 0.55);
         if (h.level > 0) {
-          ctx.fillStyle = 'rgba(32, 37, 58, 0.45)';
-          ctx.fillRect(-13, 6, 4, 12); ctx.fillRect(9, 6, 4, 12);
+          ctx.fillStyle = '#7c8892';
+          ctx.beginPath(); ctx.roundRect(-10, 9, 20, 7, 2); ctx.fill();
+          ctx.fillStyle = '#4d5c6a';
+          ctx.beginPath(); ctx.roundRect(-7, 11, 14, 4, 1); ctx.fill();
         }
+        // Prefab footing and two side sockets sit behind the rounded cabin.
+        ctx.fillStyle = '#687784';
+        ctx.beginPath(); ctx.roundRect(-15, 8, 30, 5, 2); ctx.fill();
+        ctx.fillStyle = '#87949c';
+        ctx.beginPath(); ctx.roundRect(-19, -2, 5, 8, 2);
+        ctx.roundRect(14, -2, 5, 8, 2); ctx.fill();
         ctx.fillStyle = '#f7ead9';
-        ctx.beginPath(); ctx.roundRect(-18, -12, 36, 22, h.level === 0 ? 10 : 7); ctx.fill();
-        ctx.fillStyle = h.level === 0 ? b.accent : '#f2b5c4';
-        ctx.beginPath(); ctx.roundRect(-16, -12, 32, 6, 4); ctx.fill();
-        ctx.fillStyle = h.pop > 0 ? '#f6df9b' : 'rgba(42, 52, 78, 0.35)';
-        ctx.beginPath(); ctx.arc(-7, 1, 3.8, 0, Math.PI * 2); ctx.arc(7, 1, 3.8, 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); ctx.roundRect(-16, -15, 32, 26, 8); ctx.fill();
+        ctx.fillStyle = 'rgba(63,77,93,0.18)';
+        ctx.beginPath(); ctx.roundRect(9, -11, 7, 20, 3); ctx.fill();
+        ctx.fillStyle = h.level === 0 ? b.accent : '#d3bac8';
+        ctx.beginPath(); ctx.roundRect(-14.5, -16, 29, 5.5, 2.7); ctx.fill();
+        ctx.fillStyle = 'rgba(255,255,255,0.32)';
+        ctx.fillRect(-11, -14.5, 17, 1);
+        ctx.fillStyle = h.pop > 0 ? '#f6df9b' : '#3a435a';
+        ctx.beginPath(); ctx.roundRect(-10, -5, 7, 8, 2);
+        ctx.roundRect(3, -5, 7, 8, 2); ctx.fill();
+        if (h.pop > 0) {
+          ctx.fillStyle = 'rgba(255,255,255,0.55)';
+          ctx.fillRect(-8.5, -3.5, 1.5, 2);
+          ctx.fillRect(4.5, -3.5, 1.5, 2);
+        }
+        ctx.fillStyle = '#a1a9aa';
+        ctx.beginPath(); ctx.roundRect(-11, 6, 22, 2.5, 1); ctx.fill();
         ctx.restore();
       }
     }
 
     const def = SHIP_TYPES[ship.type];
+    const shipScale = 1.85;
+    const hoverY = padY - 7 - 6 - SHIP_REAR_EXTENT[ship.type] * shipScale;
     ctx.save();
-    ctx.translate(padX, padY - 26 + Math.sin(state.time * 2.2) * 2.5);
+    ctx.translate(padX, hoverY + Math.sin(state.time * 2.2) * 2.5);
     ctx.rotate(-Math.PI / 2);
-    drawShipVector(ship.type, def.color, 1.85);
+    drawShipVector(ship.type, def.color, shipScale);
     ctx.restore();
 
     for (let i = 0; i < state.particles.length; i++) {
@@ -2114,6 +2793,72 @@
     });
   }
 
+  // ==================== DEVELOPER TOOLS ====================
+  function bindDeveloperPreview(panel, items, drawPreview) {
+    const select = el('devPreviewItem');
+    const rotation = el('devRotation');
+    const previews = panel.querySelectorAll('[data-preview-scale]');
+    for (const item of items) select.add(new Option(item.label, item.id));
+
+    function renderPreview() {
+      if (!panel.open) return;
+      const item = items[select.selectedIndex];
+      const degrees = Number(rotation.value);
+      el('devRotationValue').textContent = degrees + '°';
+      for (const preview of previews) {
+        const width = preview.clientWidth;
+        const height = preview.clientHeight;
+        preview.width = Math.round(width * DPR);
+        preview.height = Math.round(height * DPR);
+        const previewCtx = preview.getContext('2d');
+        previewCtx.setTransform(DPR, 0, 0, DPR, width * DPR / 2, height * DPR / 2);
+        previewCtx.rotate(degrees * Math.PI / 180);
+        drawPreview(item, Number(preview.dataset.previewScale), previewCtx);
+      }
+    }
+
+    panel.addEventListener('toggle', renderPreview);
+    select.addEventListener('change', renderPreview);
+    rotation.addEventListener('input', renderPreview);
+    window.addEventListener('resize', renderPreview);
+    // Preserve native arrow key controls in the picker and rotation slider.
+    panel.addEventListener('keydown', e => e.stopPropagation());
+  }
+
+  function bindDeveloperTools() {
+    const panel = el('devTools');
+    const url = new URL(window.location.href);
+    url.searchParams.delete('sandbox');
+    if (devSandbox) {
+      panel.dataset.sandbox = '';
+      el('devSummary').textContent = 'Developer · Sandbox';
+      el('devSandboxLink').textContent = 'Exit sandbox';
+      el('devSessionNote').textContent = 'Temporary session. Reloading starts a fresh sandbox.';
+    } else {
+      url.searchParams.set('sandbox', '1');
+    }
+    el('devSandboxLink').href = url.href;
+    url.searchParams.delete('sandbox');
+    url.searchParams.delete('dev');
+    el('devNormalLink').href = url.href;
+    bindDeveloperPreview(panel, Object.values(SHIP_TYPES), (ship, scale, previewCtx) => {
+      drawShipVector(ship.id, ship.color, scale, previewCtx);
+    });
+    panel.hidden = false;
+  }
+
+  function seedDeveloperSandbox() {
+    // This page load owns its state. Use normal game actions after seeding it.
+    state.earthGems = 1000;
+    state.solarSailUnlocked = true;
+    for (const planet of state.planets) planet.discovered = true;
+    const starter = getActiveShip();
+    for (const def of Object.values(SHIP_TYPES)) {
+      if (def.id !== starter.type) addShip(def.id, def.label, 'earth');
+    }
+    state.activeShipId = starter.id;
+  }
+
   let lastTime = performance.now();
   function loop(now) {
     const dt = Math.min(0.05, Math.max(0.001, (now - lastTime) / 1000));
@@ -2128,7 +2873,9 @@
     createPlanets();
     createStars();
     addShip('scout', 'Pebble', 'earth');
+    if (devSandbox) seedDeveloperSandbox();
     bindEvents();
+    if (devEnabled) bindDeveloperTools();
     syncUI();
     lastTime = performance.now();
     requestAnimationFrame(loop);
