@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-<title>SOLSTICE: Soft Frontier — Phase 2</title>
+<title>Solstice</title>
 <style>
   :root {
     --bg-deep: #1e2235;
@@ -631,6 +631,9 @@
     transition: background .18s ease;
   }
   .menu-button:hover { background: rgba(171, 191, 211, .18); }
+  .menu-button:disabled { opacity: .45; cursor: default; }
+  #saveStatus { margin: 0; text-align: center; font-size: 13px; line-height: 1.45; color: var(--mint); overflow-wrap: anywhere; }
+  #saveStatus.warning { color: var(--butter); }
   #mainMenu :focus-visible, #menuTrigger:focus-visible { outline: 2px solid var(--mint); outline-offset: 3px; }
   #mainMenu .dev-tools { width: 100%; margin: 0; }
   #mainMenu .dev-tools summary { min-height: 44px; padding: 12px; }
@@ -834,8 +837,18 @@
     <button type="button" class="brand-title menu-title" id="menuTitle">SOLSTICE</button>
     <section id="menuHome" class="menu-page" aria-label="Main menu">
       <button class="menu-button" id="menuResume">Resume</button>
+      <button class="menu-button" data-menu-page="saves">Save / Load</button>
       <button class="menu-button" data-menu-page="settings">Settings</button>
       <button class="menu-button" id="menuDeveloper" data-menu-page="developer" hidden>Developer</button>
+    </section>
+    <section id="menuSaves" class="menu-page" aria-labelledby="savesHeading" hidden>
+      <h2 id="savesHeading" tabindex="-1">Save / Load</h2>
+      <button class="menu-button" id="saveNow">Save Now</button>
+      <button class="menu-button" id="exportSave">Export Save</button>
+      <button class="menu-button" id="importSave">Import Save</button>
+      <input type="file" id="saveFile" accept=".json,application/json" hidden>
+      <p id="saveStatus" role="status"></p>
+      <button class="menu-button" data-menu-page="home">Back</button>
     </section>
     <section id="menuSettings" class="menu-page" aria-labelledby="settingsHeading" hidden>
       <h2 id="settingsHeading" tabindex="-1">Settings</h2>
@@ -1095,7 +1108,7 @@
 
   function randomName(pool) {
     const src = pool || CUTE_NAMES;
-    const used = {};
+    const used = Object.create(null);
     for (let i = 0; i < state.ships.length; i++) used[state.ships[i].name] = true;
     for (let i = 0; i < state.stations.length; i++) used[state.stations[i].name] = true;
     const free = src.filter(n => !used[n]);
@@ -1249,6 +1262,7 @@
     }
     AudioFX.discover();
     state.nextSystemDist += NEXT_SYSTEM_STEP;
+    scheduleAutosave();
   }
 
   function createStars() {
@@ -1313,7 +1327,311 @@
     AudioFX.discover();
     spawnBurst(st.x, st.y, '#89d2d8', 18);
     showToast(st.name + ' deployed. Fly inside its ring to Dock.', 3600);
+    gameplayChanged();
+  }
+
+  // ==================== SAVE FORMAT ====================
+  const SAVE_KEY = 'solstice.autosave';
+  const SAVE_VERSION = 1;
+  class SaveError extends Error {}
+
+  function checkSave(valid) {
+    if (!valid) throw new SaveError('This save has missing or invalid game data.');
+  }
+
+  // Project both live state and parsed JSON onto the same allowlist. Only these
+  // fields can reach disk or be installed in the game, including nested records.
+  const flag = v => typeof v === 'boolean';
+  const number = v => Number.isFinite(v) && Math.abs(v) <= Number.MAX_SAFE_INTEGER;
+  const count = v => Number.isSafeInteger(v) && v >= 0;
+  const amount = v => number(v) && v >= 0;
+  const label = v => typeof v === 'string' && v.length <= 64 && v.trim().length > 0;
+  const color = v => typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v);
+  const bodyFields = {
+    id: label, name: label, isEarth: flag, isStation: flag, discovered: flag,
+    x: number, y: number, radius: amount, ringRadius: amount,
+    color, accent: color, skyTop: color, skyBot: color, ground: color, groundDark: color,
+    groundSlots: count, pop: count, habs: [{ slot: count, level: count, pop: count }],
+    nodes: [{ angle: number, available: flag, regrowTimer: number, size: amount, pulse: number }]
+  };
+  const gameFields = {
+    earthGems: count, activeShipId: label, shipCounter: count, stationCounter: count,
+    view: label, camera: { x: number, y: number }, outerGlow: amount,
+    time: amount, lastChimeAt: amount, gemCombo: count, lastGemAt: amount,
+    systemsDiscovered: count, nextSystemDist: amount, solarSailUnlocked: flag,
+    prompts: { landedEarth: flag, firstMap: flag, firstHarvest: flag, firstSupply: flag, deepSpaceWarn: flag },
+    ships: [{
+      id: label, type: label, name: label, x: number, y: number, vx: number, vy: number,
+      angle: number, fuel: amount, reserveFuel: amount, cargo: count, stranded: flag,
+      landedOn: v => v === null || label(v),
+      slots: v => v === null || (Array.isArray(v) && v.length <= SHIP_TYPES.supply.slotCap &&
+        v.every(id => MODULE_ITEMS.some(m => m.id === id)))
+    }],
+    planets: [{
+      ...bodyFields, secret: flag, hasRing: flag, gemColor: color, gemValue: count,
+      needsSupply: flag, supplyTimer: number
+    }],
+    stations: [{
+      ...bodyFields, fuelReserve: amount, fuelMax: amount,
+      modules: [id => ['core', 'fuel', 'depot', 'hub'].includes(id)]
+    }]
+  };
+
+  function copySaveFields(schema, value) {
+    if (typeof schema === 'function') {
+      checkSave(schema(value));
+      return Array.isArray(value) ? value.slice() : value;
+    }
+    if (Array.isArray(schema)) {
+      checkSave(Array.isArray(value));
+      return value.map(item => copySaveFields(schema[0], item));
+    }
+    checkSave(value && typeof value === 'object' && !Array.isArray(value));
+    const result = {};
+    for (const key of Object.keys(schema)) result[key] = copySaveFields(schema[key], value[key]);
+    return result;
+  }
+
+  function validateGame(source) {
+    const game = copySaveFields(gameFields, source);
+    const home = ['earth', 'corala', 'mintra', 'solis', 'vesper', 'halcyon'];
+    checkSave(game.planets.length === home.length + 3 * game.systemsDiscovered);
+    checkSave(game.nextSystemDist === 6000 + NEXT_SYSTEM_STEP * game.systemsDiscovered);
+    checkSave(game.solarSailUnlocked === (game.systemsDiscovered > 0));
+    checkSave(game.outerGlow <= 1 && game.lastChimeAt <= game.time && game.lastGemAt <= game.time * 1000);
+    checkSave(game.shipCounter === game.ships.length && game.stationCounter === game.stations.length);
+
+    // V1 only appends entities, so their sequence also verifies unique IDs and counters.
+    const bodies = new Map();
+    for (const [i, p] of game.planets.entries()) {
+      const extra = i - home.length;
+      const id = extra < 0 ? home[i] : 'exo_' + (1 + Math.floor(extra / 3)) + '_' + extra % 3;
+      checkSave(p.id === id && !p.isStation && p.isEarth === (id === 'earth') && p.secret === (extra >= 0));
+      checkSave(p.groundSlots === (p.isEarth ? 0 : 6) && p.nodes.length === (p.isEarth ? 0 : 4));
+      checkSave(p.gemValue > 0 && (p.discovered || (!p.isEarth && !p.habs.length)));
+      checkSave(p.needsSupply === (p.pop > 0 && p.supplyTimer <= 0));
+      for (const node of p.nodes) {
+        // Regrowth and supply timers can finish slightly below zero on the final tick.
+        checkSave(node.size > 0 && node.available === (node.regrowTimer <= 0));
+      }
+      checkSave(p.habs.length <= getMaxHabSlots(p));
+      let residents = 0;
+      for (const [j, hab] of p.habs.entries()) {
+        checkSave(hab.slot === j % p.groundSlots && hab.level === Math.floor(j / p.groundSlots));
+        checkSave(hab.pop <= habCapacity(hab));
+        residents += hab.pop;
+      }
+      checkSave(residents === p.pop);
+      bodies.set(p.id, p);
+    }
+    for (const [i, st] of game.stations.entries()) {
+      checkSave(st.id === 'station_' + (i + 1) && st.isStation && st.discovered && !st.isEarth);
+      checkSave(!st.groundSlots && !st.habs.length && !st.nodes.length && !st.pop);
+      checkSave(st.modules[0] === 'core' && st.modules.lastIndexOf('core') === 0);
+      checkSave(st.fuelMax === 260 * (1 + st.modules.filter(m => m === 'fuel').length));
+      checkSave(st.fuelReserve <= st.fuelMax);
+      bodies.set(st.id, st);
+    }
+    for (const b of bodies.values()) {
+      checkSave(b.radius > 0 && b.ringRadius > b.radius && Math.hypot(b.x, b.y) < game.nextSystemDist);
+    }
+    for (const [i, ship] of game.ships.entries()) {
+      checkSave(ship.id === 'ship_' + (i + 1) && Object.hasOwn(SHIP_TYPES, ship.type));
+      const def = SHIP_TYPES[ship.type];
+      checkSave(!def.unlockRequired || game.solarSailUnlocked);
+      checkSave(ship.fuel <= def.maxFuel && ship.reserveFuel <= (def.reserveMax || 0));
+      checkSave(ship.stranded === (ship.fuel === 0) && Math.hypot(ship.vx, ship.vy) <= def.speed + 1e-6);
+      checkSave(ship.cargo <= def.cargoCap && (ship.slots !== null) === (ship.type === 'supply'));
+      checkSave(Math.hypot(ship.x, ship.y) < game.nextSystemDist + 100);
+      if (ship.landedOn !== null) {
+        const b = bodies.get(ship.landedOn);
+        checkSave(b && b.discovered && ship.x === b.x && ship.y === b.y && !ship.vx && !ship.vy);
+      }
+    }
+    const active = game.ships.find(s => s.id === game.activeShipId);
+    checkSave(active && game.view === (active.landedOn ? 'surface' : 'map'));
+    return game;
+  }
+
+  function serializeSave(source = state, pretty = false) {
+    const save = {
+      format: 'solstice-save', version: SAVE_VERSION,
+      savedAt: new Date().toISOString(), game: validateGame(source)
+    };
+    return JSON.stringify(save, null, pretty ? 2 : 0);
+  }
+
+  function parseSave(text) {
+    let save;
+    try { save = JSON.parse(text); }
+    catch { throw new SaveError('This file isn’t valid JSON.'); }
+    if (save?.format !== 'solstice-save') throw new SaveError('Choose a Solstice save file.');
+    // Migrate older versions here before validation, including defaults for new progression flags.
+    if (save.version !== SAVE_VERSION) throw new SaveError('This save needs a different version of Solstice.');
+    checkSave(typeof save.savedAt === 'string' && Number.isFinite(Date.parse(save.savedAt)));
+    return validateGame(save.game);
+  }
+
+  // ==================== BROWSER SAVE & PORTABLE FILES ====================
+  let knownSave, saveTimer, savedGameTime;
+  let saveWarning = '';
+  let autosaveBlocked = false;
+
+  function saveStatus(message, warning = false) {
+    el('saveStatus').textContent = message;
+    el('saveStatus').classList.toggle('warning', warning);
+  }
+
+  function warnUnsaved(message) {
+    if (saveWarning !== message && !menuOpen) showToast(message, 6000);
+    saveWarning = message;
+    saveStatus(message, true);
+  }
+
+  function readAutosave() {
+    if (devSandbox) return null;
+    try {
+      knownSave = localStorage.getItem(SAVE_KEY);
+      return knownSave === null ? null : parseSave(knownSave);
+    } catch (error) {
+      // A temporary read failure or a newer save must never cause a fresh game to replace it.
+      autosaveBlocked = true;
+      const reason = error instanceof SaveError ? error.message : 'Browser storage is unavailable.';
+      warnUnsaved(reason + ' Autosave is off. Use Save / Load to save progress.');
+      return null;
+    }
+  }
+
+  function writeSave(source, mode = 'auto') {
+    if (devSandbox || (autosaveBlocked && mode === 'auto')) return false;
+    try {
+      if (mode !== 'import' && localStorage.getItem(SAVE_KEY) !== knownSave) {
+        autosaveBlocked = true;
+        warnUnsaved('Another tab changed your save. Autosave is off. Reload to open that save or export this game.');
+      }
+      // Import has already confirmed replacing both the live universe and the browser save.
+      if (autosaveBlocked && mode !== 'import') {
+        if (mode === 'auto' || !confirm('Replace the browser save with this universe?')) return false;
+      }
+      const text = serializeSave(source);
+      // A single setItem keeps the previous save intact if storage rejects the write.
+      localStorage.setItem(SAVE_KEY, text);
+      knownSave = text;
+      savedGameTime = source.time;
+      clearTimeout(saveTimer);
+      saveTimer = null;
+      autosaveBlocked = false;
+      saveWarning = '';
+      return true;
+    } catch (error) {
+      const reason = error instanceof SaveError ? error.message : 'Browser storage is full or unavailable.';
+      if (mode === 'import') saveStatus(reason + ' Import failed. Your game and browser save are unchanged.', true);
+      else warnUnsaved(reason + ' Progress isn’t being saved. Try Export Save.');
+      return false;
+    }
+  }
+
+  function flushAutosave() {
+    if (saveTimer || state.time !== savedGameTime) writeSave(state);
+  }
+
+  function scheduleAutosave() {
+    if (devSandbox || autosaveBlocked) return;
+    clearTimeout(saveTimer);
+    saveTimer = setTimeout(flushAutosave, 600);
+  }
+
+  function restoreGame(game) {
+    Object.assign(state, game);
+    clearFlightInput();
+    state.particles.length = state.floatingTexts.length = 0;
+    state.activeTab = 'ships';
+    el('buildModal').classList.add('hidden');
+    clearTimeout(toastTimer);
+    toastQueue.length = 0;
+    advanceToast();
+    savedGameTime = game.time;
+    lastTime = performance.now();
     syncUI();
+  }
+
+  async function exportGame() {
+    if (devSandbox) return;
+    try {
+      const text = serializeSave(state, true);
+      const name = 'solstice-save-' + new Date().toISOString().slice(0, 10) + '.json';
+      const file = new File([text], name, { type: 'application/json' });
+      if (navigator.maxTouchPoints && navigator.share && navigator.canShare?.({ files: [file] })) {
+        try {
+          await navigator.share({ files: [file] });
+          saveStatus('Save shared.');
+          return;
+        } catch (error) {
+          if (error.name === 'AbortError') return saveStatus('Export canceled.');
+          // Fall back to a regular download if the share sheet cannot open.
+        }
+      }
+      const link = document.createElement('a');
+      link.href = URL.createObjectURL(file);
+      link.download = name;
+      // Keep the click inside the modal's input guard.
+      el('menuSaves').appendChild(link);
+      link.click();
+      link.remove();
+      setTimeout(() => URL.revokeObjectURL(link.href), 60000);
+      saveStatus('Download requested for ' + name);
+    } catch {
+      saveStatus('Couldn’t export this game. Please try again.', true);
+    }
+  }
+
+  async function importGame(file) {
+    if (!file || devSandbox) return;
+    let game;
+    try {
+      if (file.size > 16 * 1024 * 1024) throw new SaveError('This save file is too large.');
+      game = parseSave(await file.text());
+    } catch (error) {
+      saveStatus(error instanceof SaveError ? error.message : 'Couldn’t read this file.', true);
+      return;
+    }
+    if (!menuOpen || el('menuSaves').hidden) return;
+    if (!confirm('Replace your current universe and browser save with the imported game?')) {
+      saveStatus('Import canceled.');
+      return;
+    }
+    // Commit storage before touching the live universe, so quota errors cancel the import.
+    if (!writeSave(game, 'import')) return;
+    restoreGame(game);
+    saveStatus('Game imported and saved in this browser.');
+  }
+
+  function bindSaves() {
+    if (devSandbox) {
+      for (const id of ['saveNow', 'exportSave', 'importSave']) el(id).disabled = true;
+      return;
+    }
+    el('saveNow').addEventListener('click', () => {
+      if (writeSave(state, 'manual')) saveStatus('Game saved in this browser.');
+    });
+    el('exportSave').addEventListener('click', exportGame);
+    const picker = el('saveFile');
+    el('importSave').addEventListener('click', () => picker.click());
+    picker.addEventListener('change', () => {
+      const file = picker.files[0];
+      picker.value = '';
+      importGame(file);
+    });
+    setInterval(() => {
+      if (!menuOpen && !document.hidden) flushAutosave();
+    }, 15000);
+    window.addEventListener('pagehide', flushAutosave);
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) {
+        clearFlightInput();
+        flushAutosave();
+      } else lastTime = performance.now();
+    });
   }
 
   // ==================== CANVAS SETUP ====================
@@ -1337,6 +1655,7 @@
   // ==================== UI HELPERS ====================
   const toastQueue = [];
   let toastActive = false;
+  let toastTimer;
   function advanceToast() {
     const region = el('toastRegion');
     if (!toastQueue.length) { region.replaceChildren(); toastActive = false; return; }
@@ -1346,9 +1665,9 @@
     toast.className = 'toast' + (/out of fuel|low fuel|watch your tank|out of reserve fuel|would love a Supply Pack|Cargo full/i.test(msg) ? ' warning' : '');
     toast.textContent = msg;
     region.replaceChildren(toast);
-    setTimeout(() => {
+    toastTimer = setTimeout(() => {
       toast.classList.add('hidden');
-      setTimeout(advanceToast, 240);
+      toastTimer = setTimeout(advanceToast, 240);
     }, dur);
   }
   function showToast(msg, dur) {
@@ -1412,18 +1731,20 @@
       chip.className = 'ship-chip' + (s.id === state.activeShipId ? ' active' : '') + (s.stranded ? ' stranded' : '');
       chip.innerHTML =
         '<div class="ship-chip-top">' +
-          '<span style="display:inline-flex;align-items:center;gap:5px;">' + ICONS[s.type](def.color) + '<span>' + s.name + '</span></span>' +
+          '<span style="display:inline-flex;align-items:center;gap:5px;">' + ICONS[s.type](def.color) + '<span class="ship-name"></span></span>' +
           '<span style="font-size:10px;color:var(--text-muted);">' + def.label + '</span>' +
         '</div>' +
-        '<div class="ship-chip-sub">' + status + '</div>' +
+        '<div class="ship-chip-sub"></div>' +
         '<div class="mini-fuel"><div style="width:' + pct.toFixed(1) + '%;background:' + ((s.stranded || pct <= 15) ? 'var(--beacon)' : (pct <= 30 ? 'var(--amber)' : def.color)) + ';"></div></div>';
+      chip.querySelector('.ship-name').textContent = s.name;
+      chip.querySelector('.ship-chip-sub').textContent = status;
       chip.addEventListener('click', () => {
         AudioFX.click();
         releaseJoystick();
         state.activeShipId = s.id;
         if (s.landedOn) state.view = 'surface';
         else { state.view = 'map'; state.camera.x = s.x; state.camera.y = s.y; }
-        syncUI();
+        gameplayChanged();
       });
       bar.appendChild(chip);
     }
@@ -1469,7 +1790,7 @@
           ship.cargo = def.cargoCap;
           AudioFX.hab();
           showToast('Colonists boarded ' + ship.name + '.');
-          syncUI();
+          gameplayChanged();
         });
         wrap.appendChild(loadBtn);
       }
@@ -1486,7 +1807,7 @@
           ship.stranded = false;
           AudioFX.refuel();
           showToast('Refueled from ' + b.name + '.');
-          syncUI();
+          gameplayChanged();
         });
         wrap.appendChild(rfBtn);
       }
@@ -1508,7 +1829,7 @@
           showToast('Deposited ' + ship.cargo + ' Star Gems via ' + b.name + '.');
           ship.cargo = 0;
           AudioFX.gem(3);
-          syncUI();
+          gameplayChanged();
         });
         wrap.appendChild(depBtn);
       }
@@ -1528,7 +1849,7 @@
             if (mod === 'station_depot') { b.modules.push('depot'); showToast('Resource Depot attached.'); }
             if (mod === 'station_hub') { b.modules.push('hub'); showToast('Supply Hub attached.'); }
             AudioFX.hab();
-            syncUI();
+            gameplayChanged();
           });
           wrap.appendChild(snapBtn);
         }
@@ -1566,11 +1887,17 @@
       if (localTanker && ship.fuel < def.maxFuel) {
         const rfBtn = document.createElement('button');
         rfBtn.className = 'pill-btn teal';
-        rfBtn.innerHTML = ICONS.fuel('#1e2235') + '<span>REFUEL (' + localTanker.name + ')</span>';
+        rfBtn.innerHTML = ICONS.fuel('#1e2235') + '<span></span>';
+        rfBtn.querySelector('span').textContent = 'REFUEL (' + localTanker.name + ')';
         rfBtn.addEventListener('click', () => transferFuel(localTanker, ship));
         wrap.appendChild(rfBtn);
       }
     }
+  }
+
+  function gameplayChanged() {
+    scheduleAutosave();
+    syncUI();
   }
 
   function syncUI() {
@@ -1585,7 +1912,8 @@
     document.querySelector('.hud-top').classList.toggle('in-flight', isMap);
     el('mapShipInfo').style.display = isMap ? 'flex' : 'none';
     el('mapContextButtons').style.display = isMap ? 'flex' : 'none';
-    if (!isMap) {
+    if (isMap) updateMapHUD(getActiveShip());
+    else {
       el('btnLand').style.display = 'none';
       el('btnMapRefuel').style.display = 'none';
       el('btnDeployStation').style.display = 'none';
@@ -1641,7 +1969,7 @@
         AudioFX.discover();
         el('buildModal').classList.add('hidden');
         showToast(created.name + ' (' + def.label + ') is ready.');
-        syncUI();
+        gameplayChanged();
       });
       grid.appendChild(card);
     }
@@ -1654,8 +1982,9 @@
     const isSupply = ship && ship.type === 'supply';
     const slotsUsed = isSupply ? ship.slots.length : 0;
     el('moduleTabHint').innerHTML = isSupply
-      ? 'Loading into <strong>' + ship.name + '</strong> (' + slotsUsed + '/3 slots used).'
+      ? 'Loading into <strong></strong> (' + slotsUsed + '/3 slots used).'
       : 'Switch to a docked <strong>Supply</strong> ship to load modules into its 3 cargo slots.';
+    if (isSupply) el('moduleTabHint').querySelector('strong').textContent = ship.name;
 
     for (let i = 0; i < MODULE_ITEMS.length; i++) {
       const m = MODULE_ITEMS[i];
@@ -1675,7 +2004,7 @@
         AudioFX.hab();
         showToast('Loaded ' + m.label + ' into ' + ship.name + '.');
         renderModuleGrid();
-        syncUI();
+        gameplayChanged();
       });
       grid.appendChild(card);
     }
@@ -1697,7 +2026,7 @@
     state.camera.x = ship.x;
     state.camera.y = ship.y;
     spawnBurst(ship.x, ship.y, '#f7ead9', 14);
-    syncUI();
+    gameplayChanged();
   }
 
   function landShip(ship, b) {
@@ -1736,7 +2065,7 @@
       if (ship.type === 'tanker') ship.reserveFuel = def.reserveMax;
     }
 
-    syncUI();
+    gameplayChanged();
   }
 
   function transferFuel(tanker, target) {
@@ -1748,7 +2077,7 @@
     target.stranded = false;
     AudioFX.refuel();
     showToast('Refueled ' + target.name + ' from ' + tanker.name + '.');
-    syncUI();
+    gameplayChanged();
   }
 
   function deployHab(ship, planet) {
@@ -1774,7 +2103,7 @@
     const pos = getHabScreenPos(planet, slot, level);
     spawnBurst(pos.x, pos.y, '#f2b5c4', 12);
     addFloatingText(pos.x, pos.y - 26, level > 0 ? 'Stacked +' + habCapacity({ level: level }) : 'Hab Connected', '#f7ead9');
-    syncUI();
+    gameplayChanged();
   }
 
   function deliverSupply(ship, planet) {
@@ -1785,7 +2114,7 @@
     planet.supplyTimer = 65 + Math.random() * 25;
     AudioFX.discover();
     showToast('Care package delivered to ' + planet.name + '.');
-    syncUI();
+    gameplayChanged();
   }
 
   function deployColonists(ship, planet) {
@@ -1803,7 +2132,7 @@
     }
     AudioFX.discover();
     showToast(moved + ' colonists settled on ' + planet.name + '.');
-    syncUI();
+    gameplayChanged();
   }
 
   // ==================== PARTICLES & GEOMETRY ====================
@@ -1868,13 +2197,14 @@
         const n = p.nodes[j];
         if (!n.available) {
           n.regrowTimer -= dt;
-          if (n.regrowTimer <= 0) { n.available = true; n.pulse = 0; }
+          if (n.regrowTimer <= 0) { n.available = true; n.pulse = 0; scheduleAutosave(); }
         }
       }
       if (!p.isEarth && p.pop > 0 && !p.needsSupply) {
         p.supplyTimer -= dt;
         if (p.supplyTimer <= 0) {
           p.needsSupply = true;
+          scheduleAutosave();
           AudioFX.supplyChime();
           showToast(p.name + ' would love a Supply Pack care package.', 3600);
         }
@@ -1907,7 +2237,7 @@
             ship.fuel = 0;
             ship.stranded = true;
             showToast(ship.name + ' is out of fuel and waiting for a Tanker.', 3400);
-            syncUI();
+            gameplayChanged();
           }
         } else if (ship.type === 'sail' && ship.fuel < def.maxFuel) {
           // Solar Sail gently recharges in starlight when coasting
@@ -1930,6 +2260,7 @@
       state.outerGlow += (targetGlow - state.outerGlow) * Math.min(1, dt * 2.0);
       if (ship.type !== 'sail' && distFromOrigin > OUTER_RIM_DIST + 350 && !state.prompts.deepSpaceWarn) {
         state.prompts.deepSpaceWarn = true;
+        scheduleAutosave();
         showToast('Past the home rim—watch your tank or park a Station ahead.', 3600);
       }
       if (distFromOrigin > OUTER_RIM_DIST + 200 && state.time - state.lastChimeAt > 5.2) {
@@ -1941,51 +2272,55 @@
         updateTopStats();
       }
 
-      // Map HUD
-      el('mapShipName').textContent = ship.name;
-      el('mapShipType').textContent = def.label;
-      const fuelPct = Math.round((ship.fuel / def.maxFuel) * 100);
-      el('mapShipFuel').textContent = 'Fuel ' + fuelPct + '%';
-      el('mapShipFuel').style.color = (ship.stranded || fuelPct <= 15) ? 'var(--beacon)' : (fuelPct <= 30 ? 'var(--amber)' : 'var(--mint)');
-      if (ship.type === 'tanker') el('mapShipCargo').textContent = 'Reserve ' + Math.round(ship.reserveFuel);
-      else if (ship.type === 'transport') el('mapShipCargo').textContent = 'People ' + ship.cargo + '/' + def.cargoCap;
-      else el('mapShipCargo').textContent = 'Gems ' + ship.cargo + '/' + def.cargoCap;
-
-      const strip = el('mapCargoStrip');
-      strip.innerHTML = '';
-      if (ship.type === 'supply' && ship.slots) {
-        for (let i = 0; i < 3; i++) {
-          const id = ship.slots[i];
-          const sl = document.createElement('div');
-          sl.className = 'cargo-slot' + (id ? ' filled' : '');
-          if (id) {
-            const module = MODULE_ITEMS.find(item => item.id === id);
-            sl.innerHTML = module ? ICONS[module.icon](module.color) : ICONS.station('#89d2d8');
-          }
-          strip.appendChild(sl);
-        }
-      }
-
-      const nearby = findNearbyBody(ship);
-      const btnLand = el('btnLand');
-      if (nearby) {
-        btnLand.style.display = 'inline-flex';
-        const label = nearby.isStation
-          ? 'DOCK AT ' + nearby.name.toUpperCase()
-          : 'LAND ON ' + (nearby.discovered ? nearby.name.toUpperCase() : 'UNKNOWN WORLD');
-        if (el('landTargetLabel').textContent !== label) el('landTargetLabel').textContent = label;
-      } else btnLand.style.display = 'none';
-
-      const tanker = findNearbyTanker(ship);
-      const btnRefuel = el('btnMapRefuel');
-      if (tanker && ship.fuel < def.maxFuel - 1) {
-        btnRefuel.style.display = 'inline-flex';
-        el('tankerTargetName').textContent = tanker.name.toUpperCase();
-      } else btnRefuel.style.display = 'none';
-
-      const hasCore = ship.type === 'supply' && ship.slots && ship.slots.indexOf('station_core') !== -1;
-      el('btnDeployStation').style.display = hasCore && !nearby ? 'inline-flex' : 'none';
+      updateMapHUD(ship);
     }
+  }
+
+  function updateMapHUD(ship) {
+    const def = SHIP_TYPES[ship.type];
+    el('mapShipName').textContent = ship.name;
+    el('mapShipType').textContent = def.label;
+    const fuelPct = Math.round((ship.fuel / def.maxFuel) * 100);
+    el('mapShipFuel').textContent = 'Fuel ' + fuelPct + '%';
+    el('mapShipFuel').style.color = (ship.stranded || fuelPct <= 15) ? 'var(--beacon)' : (fuelPct <= 30 ? 'var(--amber)' : 'var(--mint)');
+    if (ship.type === 'tanker') el('mapShipCargo').textContent = 'Reserve ' + Math.round(ship.reserveFuel);
+    else if (ship.type === 'transport') el('mapShipCargo').textContent = 'People ' + ship.cargo + '/' + def.cargoCap;
+    else el('mapShipCargo').textContent = 'Gems ' + ship.cargo + '/' + def.cargoCap;
+
+    const strip = el('mapCargoStrip');
+    strip.innerHTML = '';
+    if (ship.type === 'supply' && ship.slots) {
+      for (let i = 0; i < 3; i++) {
+        const id = ship.slots[i];
+        const sl = document.createElement('div');
+        sl.className = 'cargo-slot' + (id ? ' filled' : '');
+        if (id) {
+          const module = MODULE_ITEMS.find(item => item.id === id);
+          sl.innerHTML = module ? ICONS[module.icon](module.color) : ICONS.station('#89d2d8');
+        }
+        strip.appendChild(sl);
+      }
+    }
+
+    const nearby = findNearbyBody(ship);
+    const btnLand = el('btnLand');
+    if (nearby) {
+      btnLand.style.display = 'inline-flex';
+      const label = nearby.isStation
+        ? 'DOCK AT ' + nearby.name.toUpperCase()
+        : 'LAND ON ' + (nearby.discovered ? nearby.name.toUpperCase() : 'UNKNOWN WORLD');
+      if (el('landTargetLabel').textContent !== label) el('landTargetLabel').textContent = label;
+    } else btnLand.style.display = 'none';
+
+    const tanker = findNearbyTanker(ship);
+    const btnRefuel = el('btnMapRefuel');
+    if (tanker && ship.fuel < def.maxFuel - 1) {
+      btnRefuel.style.display = 'inline-flex';
+      el('tankerTargetName').textContent = tanker.name.toUpperCase();
+    } else btnRefuel.style.display = 'none';
+
+    const hasCore = ship.type === 'supply' && ship.slots && ship.slots.indexOf('station_core') !== -1;
+    el('btnDeployStation').style.display = hasCore && !nearby ? 'inline-flex' : 'none';
   }
 
   // Visual effects use their own clock and never advance gameplay timers.
@@ -2965,10 +3300,14 @@
   }
 
   function showMenuPage(page) {
-    const pages = { home: 'menuHome', settings: 'menuSettings', developer: 'menuDevPage' };
+    const pages = { home: 'menuHome', saves: 'menuSaves', settings: 'menuSettings', developer: 'menuDevPage' };
     if (!pages[page] || (page === 'developer' && !devEnabled)) return;
     for (const [name, id] of Object.entries(pages)) el(id).hidden = name !== page;
     el('devTools').open = page === 'developer';
+    if (page === 'saves') {
+      saveStatus(devSandbox ? 'Temporary sandbox. Saving and loading are disabled.' :
+        saveWarning || 'Progress saves automatically in this browser.', !!saveWarning);
+    }
     el(pages[page]).querySelector('h2, button').focus();
   }
 
@@ -2996,6 +3335,7 @@
     }
     el('menuTrigger').addEventListener('click', () => {
       tapTitle();
+      flushAutosave();
       closeStatusPanel();
       clearFlightInput();
       menuOpen = true;
@@ -3055,6 +3395,7 @@
     try { AudioFX.muted = localStorage.getItem('solstice.muted') === 'true'; } catch (e) {}
     syncSoundButton();
     bindMenu();
+    bindSaves();
     bindStatusPanel();
     el('btnLandIcon').innerHTML = ICONS.land('#1e2235');
     el('btnRefuelIcon').innerHTML = ICONS.fuel('#1e2235');
@@ -3106,7 +3447,7 @@
           AudioFX.gem(state.gemCombo);
           spawnBurst(nx, ny - 10, b.gemColor, 14);
           addFloatingText(nx, ny - 26, '+' + gain, b.gemColor);
-          syncUI();
+          gameplayChanged();
           return;
         }
       }
@@ -3171,7 +3512,7 @@
       panel.dataset.sandbox = '';
       el('devSummary').textContent = 'Ship preview gallery · Sandbox';
       el('devSandboxLink').textContent = 'Exit sandbox';
-      el('devSessionNote').textContent = 'Temporary session. Exit starts a fresh normal game here. Your original game remains in its own tab.';
+      el('devSessionNote').textContent = 'Temporary session. Exit opens your normal browser save. Your original tab stays open.';
     } else {
       url.searchParams.set('sandbox', '1');
       el('devSandboxLink').target = '_blank';
@@ -3206,7 +3547,7 @@
   function loop(now) {
     const dt = Math.min(0.05, Math.max(0.001, (now - lastTime) / 1000));
     lastTime = now;
-    if (!menuOpen) update(dt);
+    if (!menuOpen && !document.hidden) update(dt);
     updateDecorations(dt);
     if (state.view === 'map') renderMap(); else renderSurface();
     requestAnimationFrame(loop);
@@ -3214,13 +3555,19 @@
 
   function start() {
     resize();
-    createPlanets();
     createStars();
-    addShip('scout', 'Pebble', 'earth');
-    if (devSandbox) seedDeveloperSandbox();
     bindEvents();
     if (devEnabled) bindDeveloperTools();
-    syncUI();
+    const saved = readAutosave();
+    if (saved) {
+      restoreGame(saved);
+    } else {
+      createPlanets();
+      addShip('scout', 'Pebble', 'earth');
+      if (devSandbox) seedDeveloperSandbox();
+      syncUI();
+      if (!devSandbox) writeSave(state);
+    }
     lastTime = performance.now();
     requestAnimationFrame(loop);
   }
