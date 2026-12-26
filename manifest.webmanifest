@@ -1,7 +1,7 @@
 {
   "name": "Solstice",
   "short_name": "Solstice",
-  "start_url": "./solstice_codex_working.html",
+  "start_url": "./solstice.html",
   "scope": "./",
   "display": "standalone",
   "theme_color": "#243b59",
