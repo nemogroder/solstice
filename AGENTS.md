@@ -17,6 +17,11 @@
 - Do not perform destructive Git operations without explicit permission.
 - Do not push to remote repositories without permission.
 
+## Branch workflow
+- Use `dev` for active development.
+- Use `main` for stable releases published through GitHub Pages.
+- Obtain my explicit approval before merging `dev` into `main`.
+
 ## Development workflow
 - Keep changes focused on the requested features.
 - Review the Git diff after making changes.
