@@ -1,0 +1,13 @@
+{
+  "name": "Solstice",
+  "short_name": "Solstice",
+  "start_url": "./solstice_codex_working.html",
+  "scope": "./",
+  "display": "standalone",
+  "theme_color": "#243b59",
+  "background_color": "#1e2235",
+  "icons": [
+    { "src": "./icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "./icon-512.png", "sizes": "512x512", "type": "image/png" }
+  ]
+}
