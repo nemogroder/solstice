@@ -564,6 +564,45 @@
   .toast.warning { border-color: var(--amber); }
   .toast.hidden { opacity: 0; transform: translateY(-8px); }
 
+  /* Above the canvas, below the interactive HUD and dialogs. */
+  #actCard {
+    position: fixed; z-index: 5; margin: auto;
+    inset: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+    width: min(348px, calc(100vw - 32px - env(safe-area-inset-left) - env(safe-area-inset-right)));
+    height: fit-content; padding: 23px 12px 25px; text-align: center;
+    background: rgba(37, 49, 71, .9); color: var(--cream);
+    border-radius: 24px; animation: actFade 3.8s ease-in-out both;
+  }
+  #actNumber {
+    display: flex; align-items: center; justify-content: center; gap: 12px;
+    font-size: 15px; font-weight: 600; letter-spacing: .18em; color: var(--butter);
+  }
+  #actNumber::before, #actNumber::after {
+    content: ""; width: 36px; height: 1px; background: currentColor; opacity: .4;
+  }
+  #actTitle { margin: 8px 0; font: 400 clamp(26px, 8vw, 36px)/1.15 Georgia, serif; }
+  #actLine { color: var(--text-muted); font-size: 14px; }
+  @keyframes actFade {
+    0%, 100% { opacity: 0; }
+    18%, 76% { opacity: 1; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    @keyframes actStill { from, to { opacity: 1; } }
+    #actCard { animation: actStill 3s; }
+  }
+  /* Leave room for the launch prompt above two rows of surface controls. */
+  @media (max-height: 610px) and (orientation: portrait) {
+    #actCard { padding: 14px 10px; transform: translateY(clamp(-52px, 50dvh - 300px, 0px)); }
+  }
+  @media (max-height: 500px) {
+    #actCard { max-width: 256px; padding: 10px; }
+    #actTitle { margin: 4px 0 0; font-size: 24px; }
+    #actLine { display: none; }
+  }
+  @media (max-height: 360px) and (orientation: landscape) {
+    #actCard { transform: translateY(-12px); }
+  }
+
   .dev-tools {
     position: relative;
     z-index: 1;
@@ -626,7 +665,8 @@
   }
   #mainMenu::backdrop { background: rgba(9, 15, 27, .65); }
   .menu-shell { padding: 24px; }
-  .menu-title { display: block; margin: 0 auto 18px; padding: 12px; background: none; border: 0; cursor: pointer; }
+  .menu-title { display: block; margin: 0 auto; padding: 12px; background: none; border: 0; cursor: pointer; }
+  #menuAct { margin: 0 0 18px; text-align: center; font-size: 13px; color: var(--text-muted); }
   .menu-page { display: grid; gap: 12px; }
   #mainMenu [hidden] { display: none !important; }
   .menu-page h2 { font-size: 18px; text-align: center; margin: 0 0 8px; font-weight: 500; }
@@ -722,6 +762,12 @@
 <body>
 
 <canvas id="gameCanvas"></canvas>
+
+<div class="glass" id="actCard" role="status" aria-atomic="true" hidden>
+  <div id="actNumber"></div>
+  <div id="actTitle"></div>
+  <div id="actLine"></div>
+</div>
 
 <div class="hud-layer">
   <div class="hud-top">
@@ -839,9 +885,10 @@
   </div>
 </div>
 
-<dialog id="mainMenu" aria-labelledby="menuTitle">
+<dialog id="mainMenu" aria-labelledby="menuTitle" aria-describedby="menuAct">
   <div class="menu-shell">
     <button type="button" class="brand-title menu-title" id="menuTitle">SOLSTICE</button>
+    <p id="menuAct"></p>
     <section id="menuHome" class="menu-page" aria-label="Main menu">
       <button class="menu-button" id="menuResume">Resume</button>
       <button class="menu-button" data-menu-page="saves">Save / Load</button>
@@ -1076,6 +1123,11 @@
   try { devEnabled = devEnabled || sessionStorage.getItem('solstice.developer') === '1'; } catch (e) {}
   const devSandbox = devEnabled && devParams.get('sandbox') === '1';
 
+  const ACTS = {
+    1: { numeral: 'I', title: 'Cozy Frontier', line: 'A little universe to call home' },
+    2: { numeral: 'II', title: 'Distant Frontier', line: 'A home beyond the familiar stars' }
+  };
+
   let menuOpen = false;
   let visualTime = 0;
 
@@ -1091,6 +1143,8 @@
     stars: [],
     keys: { up: false, down: false, left: false, right: false },
     camera: { x: 0, y: 0 },
+    act: 1,
+    announcedThrough: 0,
     systemsDiscovered: 0,
     nextSystemDist: 6000,
     solarSailUnlocked: false,
@@ -1112,6 +1166,31 @@
   };
 
   function el(id) { return document.getElementById(id); }
+
+  // Only live milestones queue a card. Restoring a universe never queues one.
+  let actDelay = 0;
+
+  function updateMenuAct() {
+    const act = ACTS[state.act];
+    el('menuAct').textContent = 'Act ' + act.numeral + ' · ' + act.title;
+  }
+
+  function advanceAct(next) {
+    if (next <= state.act) return;
+    state.act = next;
+    updateMenuAct();
+    actDelay = 0.35;
+  }
+
+  function announceAct() {
+    if (state.announcedThrough >= state.act) return;
+    const act = ACTS[state.act];
+    el('actNumber').textContent = 'ACT ' + act.numeral;
+    el('actTitle').textContent = act.title;
+    el('actLine').textContent = act.line;
+    el('actCard').hidden = false;
+    state.announcedThrough = state.act;
+  }
 
   function randomName(pool) {
     const src = pool || CUTE_NAMES;
@@ -1267,6 +1346,7 @@
     } else {
       showToast('System ' + state.systemsDiscovered + ' drifts into view ahead.', 3800);
     }
+    if (state.systemsDiscovered === 1) advanceAct(2);
     AudioFX.discover();
     state.nextSystemDist += NEXT_SYSTEM_STEP;
     scheduleAutosave();
@@ -1362,6 +1442,7 @@
     nodes: [{ angle: number, available: flag, regrowTimer: number, size: amount, pulse: number }]
   };
   const gameFields = {
+    act: v => count(v) && Object.hasOwn(ACTS, v), announcedThrough: count,
     earthGems: count, activeShipId: label, shipCounter: count, stationCounter: count,
     view: label, camera: { x: number, y: number }, outerGlow: amount,
     time: amount, lastChimeAt: amount, gemCombo: count, lastGemAt: amount,
@@ -1405,6 +1486,7 @@
     checkSave(game.planets.length === home.length + 3 * game.systemsDiscovered);
     checkSave(game.nextSystemDist === 6000 + NEXT_SYSTEM_STEP * game.systemsDiscovered);
     checkSave(game.solarSailUnlocked === (game.systemsDiscovered > 0));
+    checkSave(game.announcedThrough <= game.act);
     checkSave(game.outerGlow <= 1 && game.lastChimeAt <= game.time && game.lastGemAt <= game.time * 1000);
     checkSave(game.shipCounter === game.ships.length && game.stationCounter === game.stations.length);
 
@@ -1476,7 +1558,16 @@
     // Migrate older versions here before validation, including defaults for new progression flags.
     if (save.version !== SAVE_VERSION) throw new SaveError('This save needs a different version of Solstice.');
     checkSave(typeof save.savedAt === 'string' && Number.isFinite(Date.parse(save.savedAt)));
-    return validateGame(save.game);
+    // Additive v1 fields. The discovery count is checked against the universe
+    // below. Older saves and inconsistent Act data inherit completed milestones.
+    const game = save.game;
+    checkSave(game && typeof game === 'object' && !Array.isArray(game));
+    const reached = count(game.systemsDiscovered) && game.systemsDiscovered > 0 ? 2 : 1;
+    if (game.act !== reached || !count(game.announcedThrough) ||
+        game.announcedThrough < 1 || game.announcedThrough > reached) {
+      game.act = game.announcedThrough = reached;
+    }
+    return validateGame(game);
   }
 
   // ==================== BROWSER SAVE & PORTABLE FILES ====================
@@ -1550,6 +1641,9 @@
 
   function restoreGame(game) {
     Object.assign(state, game);
+    actDelay = 0;
+    el('actCard').hidden = true;
+    updateMenuAct();
     clearFlightInput();
     state.particles.length = state.floatingTexts.length = 0;
     state.activeTab = 'ships';
@@ -2197,6 +2291,16 @@
   // ==================== UPDATE LOOP ====================
   function update(dt) {
     state.time += dt;
+
+    // Wait for the discovery toast (including its fade and any queue) and
+    // count the gap in gameplay time so a soft pause cannot swallow the card.
+    if (actDelay > 0 && !toastActive && el('buildModal').classList.contains('hidden')) {
+      actDelay = Math.max(0, actDelay - dt);
+      if (!actDelay) {
+        announceAct();
+        scheduleAutosave();
+      }
+    }
 
     for (let i = 0; i < state.planets.length; i++) {
       const p = state.planets[i];
@@ -3346,6 +3450,7 @@
       closeStatusPanel();
       clearFlightInput();
       menuOpen = true;
+      el('actCard').hidden = true;
       el('mainMenu').showModal();
       el('menuTrigger').setAttribute('aria-expanded', 'true');
       showMenuPage('home');
@@ -3403,6 +3508,7 @@
     syncSoundButton();
     bindMenu();
     bindSaves();
+    el('actCard').addEventListener('animationend', () => { el('actCard').hidden = true; });
     bindStatusPanel();
     el('btnLandIcon').innerHTML = ICONS.land('#1e2235');
     el('btnRefuelIcon').innerHTML = ICONS.fuel('#1e2235');
@@ -3573,6 +3679,8 @@
       addShip('scout', 'Pebble', 'earth');
       if (devSandbox) seedDeveloperSandbox();
       syncUI();
+      updateMenuAct();
+      announceAct();
       if (!devSandbox) writeSave(state);
     }
     lastTime = performance.now();
