@@ -1118,6 +1118,8 @@
   const MAX_STACK = 3;
   const OUTER_RIM_DIST = 3250;
   const NEXT_SYSTEM_STEP = 4200;
+  const HOME_PLANETS = ['earth', 'corala', 'mintra', 'solis', 'vesper', 'halcyon'];
+  const WORLDS_PER_SYSTEM = 3;
   const devParams = new URLSearchParams(window.location.search);
   let devEnabled = devParams.get('dev') === '1';
   try { devEnabled = devEnabled || sessionStorage.getItem('solstice.developer') === '1'; } catch (e) {}
@@ -1138,6 +1140,7 @@
     activeShipId: null,
     planets: [],
     stations: [],
+    systems: null,
     particles: [],
     floatingTexts: [],
     stars: [],
@@ -1297,6 +1300,71 @@
       }
     ];
     for (let i = 0; i < state.planets.length; i++) seedPlanetNodes(state.planets[i]);
+    initializeSystems(state);
+  }
+
+  // ==================== NAVIGATION SYSTEMS ====================
+  // Systems only exist upon discovery. The immutable planet IDs and positions
+  // preserve their order and geometry even in saves predating system bubbles.
+  function romanNumeral(index) {
+    let label = '';
+    for (const [value, symbol] of [
+      [1000, 'M'], [900, 'CM'], [500, 'D'], [400, 'CD'], [100, 'C'], [90, 'XC'],
+      [50, 'L'], [40, 'XL'], [10, 'X'], [9, 'IX'], [5, 'V'], [4, 'IV'], [1, 'I']
+    ]) {
+      label += symbol.repeat(Math.floor(index / value));
+      index %= value;
+    }
+    return label;
+  }
+
+  function registerSystem(game, index, planets) {
+    const id = index ? 'exo_' + index : 'home';
+    // Use Earth for home and the three-world centroid for both new and old
+    // systems. Leave 500 units beyond the outermost landing ring, rounded up.
+    const x = index ? planets.reduce((sum, p) => sum + p.x, 0) / planets.length : planets[0].x;
+    const y = index ? planets.reduce((sum, p) => sum + p.y, 0) / planets.length : planets[0].y;
+    let extent = 0;
+    for (const p of planets) {
+      p.systemId = id;
+      extent = Math.max(extent, Math.hypot(p.x - x, p.y - y) + p.ringRadius);
+    }
+    game.systems.set(id, {
+      id, index, x, y, radius: Math.ceil((extent + 500) / 100) * 100,
+      // Only a Scout landing reveals a planet. Its saved flag is the chart record.
+      charted: !index || planets.some(p => p.discovered),
+      label: index ? romanNumeral(index) : 'E',
+      assets: planets
+    });
+  }
+
+  function systemAt(game, point, previous) {
+    for (const system of game.systems.values()) {
+      // Only continuous flight uses hysteresis. A new ship or station gets
+      // the exact boundary, including on the first frame after loading.
+      const margin = previous === undefined ? 0 : previous === system ? 24 : -24;
+      const dx = point.x - system.x, dy = point.y - system.y;
+      if (dx * dx + dy * dy <= (system.radius + margin) ** 2) return system;
+    }
+    return null;
+  }
+
+  function initializeSystems(game) {
+    game.systems = new Map();
+    registerSystem(game, 0, game.planets.slice(0, HOME_PLANETS.length));
+    for (let i = 1; i <= game.systemsDiscovered; i++) {
+      const start = HOME_PLANETS.length + (i - 1) * WORLDS_PER_SYSTEM;
+      registerSystem(game, i, game.planets.slice(start, start + WORLDS_PER_SYSTEM));
+    }
+    for (const st of game.stations) {
+      // Missing in legacy saves. Explicit null means built in open space,
+      // even if a subsequently discovered system now extends over that spot.
+      if (st.systemId === null) continue;
+      const system = systemAt(game, st);
+      if (st.systemId === undefined) st.systemId = system?.id ?? null;
+      else checkSave(st.systemId === system?.id);
+      if (system) system.assets.push(st);
+    }
   }
 
   // ==================== PROCEDURAL EXTRA-SOLAR SYSTEMS ====================
@@ -1316,9 +1384,8 @@
     const cx = Math.cos(dirAngle) * dist;
     const cy = Math.sin(dirAngle) * dist;
     const perp = dirAngle + Math.PI * 0.5;
-    const worldCount = 3;
 
-    for (let i = 0; i < worldCount; i++) {
+    for (let i = 0; i < WORLDS_PER_SYSTEM; i++) {
       const pal = PROC_PALETTES[(state.systemsDiscovered + i) % PROC_PALETTES.length];
       const offsetPerp = (i - 1) * 340 + (Math.random() - 0.5) * 90;
       const offsetFwd = i * 160 + (Math.random() - 0.5) * 80;
@@ -1339,6 +1406,7 @@
       seedPlanetNodes(p);
       state.planets.push(p);
     }
+    registerSystem(state, state.systemsDiscovered, state.planets.slice(-WORLDS_PER_SYSTEM));
 
     if (!state.solarSailUnlocked) {
       state.solarSailUnlocked = true;
@@ -1396,8 +1464,10 @@
     if (idx === -1) return;
     ship.slots.splice(idx, 1);
     state.stationCounter++;
+    const system = systemAt(state, ship);
     const st = {
       id: 'station_' + state.stationCounter,
+      systemId: system?.id ?? null,
       name: randomName(STATION_NAMES),
       isEarth: false, isStation: true, discovered: true,
       x: ship.x, y: ship.y,
@@ -1411,6 +1481,7 @@
       habs: [], pop: 0, groundSlots: 0, nodes: []
     };
     state.stations.push(st);
+    if (system) system.assets.push(st);
     AudioFX.discover();
     spawnBurst(st.x, st.y, '#89d2d8', 18);
     showToast(st.name + ' deployed. Fly inside its ring to Dock.', 3600);
@@ -1461,6 +1532,7 @@
     }],
     stations: [{
       ...bodyFields, fuelReserve: amount, fuelMax: amount,
+      systemId: v => v === undefined || v === null || label(v),
       modules: [id => ['core', 'fuel', 'depot', 'hub'].includes(id)]
     }]
   };
@@ -1482,8 +1554,7 @@
 
   function validateGame(source) {
     const game = copySaveFields(gameFields, source);
-    const home = ['earth', 'corala', 'mintra', 'solis', 'vesper', 'halcyon'];
-    checkSave(game.planets.length === home.length + 3 * game.systemsDiscovered);
+    checkSave(game.planets.length === HOME_PLANETS.length + WORLDS_PER_SYSTEM * game.systemsDiscovered);
     checkSave(game.nextSystemDist === 6000 + NEXT_SYSTEM_STEP * game.systemsDiscovered);
     checkSave(game.solarSailUnlocked === (game.systemsDiscovered > 0));
     checkSave(game.announcedThrough <= game.act);
@@ -1493,8 +1564,9 @@
     // V1 only appends entities, so their sequence also verifies unique IDs and counters.
     const bodies = new Map();
     for (const [i, p] of game.planets.entries()) {
-      const extra = i - home.length;
-      const id = extra < 0 ? home[i] : 'exo_' + (1 + Math.floor(extra / 3)) + '_' + extra % 3;
+      const extra = i - HOME_PLANETS.length;
+      const id = extra < 0 ? HOME_PLANETS[i] :
+        'exo_' + (1 + Math.floor(extra / WORLDS_PER_SYSTEM)) + '_' + extra % WORLDS_PER_SYSTEM;
       checkSave(p.id === id && !p.isStation && p.isEarth === (id === 'earth') && p.secret === (extra >= 0));
       checkSave(p.groundSlots === (p.isEarth ? 0 : 6) && p.nodes.length === (p.isEarth ? 0 : 4));
       checkSave(p.gemValue > 0 && (p.discovered || (!p.isEarth && !p.habs.length)));
@@ -1567,7 +1639,9 @@
         game.announcedThrough < 1 || game.announcedThrough > reached) {
       game.act = game.announcedThrough = reached;
     }
-    return validateGame(game);
+    const validated = validateGame(game);
+    initializeSystems(validated);
+    return validated;
   }
 
   // ==================== BROWSER SAVE & PORTABLE FILES ====================
@@ -2137,6 +2211,7 @@
         return;
       }
       b.discovered = true;
+      state.systems.get(b.systemId).charted = true;
       AudioFX.discover();
       showToast('Discovered ' + b.name + '.');
     } else {
@@ -3006,30 +3081,104 @@
 
     ctx.restore();
 
-    // Clean navigation bubbles (no trade-route lines)
-    const allBodies = state.planets.concat(state.stations);
-    for (let i = 0; i < allBodies.length; i++) {
-      const b = allBodies[i];
-      const sx = b.x - state.camera.x + W * 0.5;
-      const sy = b.y - state.camera.y + H * 0.5;
-      if (sx < 24 || sx > W - 24 || sy < 76 || sy > H - 110) {
-        const ang = Math.atan2(sy - H * 0.5, sx - W * 0.5);
-        const cx = Math.max(42, Math.min(W - 42, W * 0.5 + Math.cos(ang) * (W * 0.42)));
-        const cy = Math.max(82, Math.min(H - 122, H * 0.5 + Math.sin(ang) * (H * 0.36)));
-        ctx.save();
-        ctx.translate(cx, cy);
-        ctx.fillStyle = b.isStation ? '#89d2d8' : (b.needsSupply ? '#f5b971' : (b.discovered ? b.color : 'rgba(247, 234, 217, 0.68)'));
-        ctx.beginPath(); ctx.arc(0, 0, 11, 0, Math.PI * 2); ctx.fill();
-        ctx.fillStyle = '#1e2235';
-        ctx.font = '700 10px -apple-system, sans-serif';
-        ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-        if (b.isEarth) ctx.fillText('E', 0, 0.5);
-        else if (b.isStation) ctx.fillText('S', 0, 0.5);
-        else if (b.discovered) { ctx.beginPath(); ctx.arc(0, 0, 3.2, 0, Math.PI * 2); ctx.fill(); }
-        else ctx.fillText('?', 0, 0.5);
-        ctx.restore();
+    drawNavigation(getActiveShip());
+  }
+
+  // Ordered by severity. Future alerts can outrank supplies without changing labels.
+  const NAV_COLORS = ['rgba(247, 234, 217, 0.68)', '#f5b971'];
+  function systemAlert(system) {
+    let severity = 0;
+    for (const body of system.assets) {
+      if (body.needsSupply) severity = Math.max(severity, 1);
+    }
+    return severity;
+  }
+
+  let navigationShip, localSystem, transitioningSystem, transitionStart;
+  const bubblePositions = [];
+  // Cargo can wrap onto a second line. Measure only when the layout changes.
+  let systemBubbleBottom = Infinity;
+  const shipInfo = el('mapShipInfo');
+  const navigationLayout = new ResizeObserver(() => {
+    const top = shipInfo.getBoundingClientRect().top;
+    systemBubbleBottom = top ? top - 16 : Infinity;
+  });
+  navigationLayout.observe(shipInfo);
+  navigationLayout.observe(canvas);
+  navigationLayout.observe(el('fleetBar'));
+
+  function drawNavigation(ship) {
+    const previous = ship === navigationShip ? localSystem : undefined;
+    navigationShip = ship;
+    localSystem = systemAt(state, ship, previous);
+    if (previous !== localSystem) {
+      // Ease in only the replacement markers. Ship changes take effect immediately.
+      transitioningSystem = previous === undefined ? null : localSystem || previous;
+      transitionStart = visualTime;
+    }
+    const opacity = Math.min(1, 0.55 + (visualTime - transitionStart) * 3);
+    bubblePositions.length = 0;
+    if (localSystem) {
+      for (const body of localSystem.assets) {
+        drawBodyBubble(body, localSystem === transitioningSystem ? opacity : 1);
       }
     }
+    for (const st of state.stations) {
+      if (st.systemId === null) drawBodyBubble(st, 1);
+    }
+    for (const system of state.systems.values()) {
+      if (system === localSystem) continue;
+      drawBubble(system, system.charted ? system.label : '?', NAV_COLORS[systemAlert(system)],
+        system === transitioningSystem ? opacity : 1, true);
+    }
+  }
+
+  function drawBodyBubble(body, opacity) {
+    const label = body.isEarth ? 'E' : body.isStation ? 'S' : body.discovered ? '' : '?';
+    const color = body.isStation ? '#89d2d8' : body.needsSupply ? NAV_COLORS[1] :
+      body.discovered ? body.color : NAV_COLORS[0];
+    drawBubble(body, label, color, opacity, false);
+  }
+
+  function bubbleOverlaps(x, y) {
+    for (let i = 0; i < bubblePositions.length; i += 2) {
+      if ((x - bubblePositions[i]) ** 2 + (y - bubblePositions[i + 1]) ** 2 < 24 ** 2) return true;
+    }
+    return false;
+  }
+
+  function drawBubble(target, label, color, opacity, isSystem) {
+    const dx = target.x - state.camera.x, dy = target.y - state.camera.y;
+    const sx = dx + W * 0.5, sy = dy + H * 0.5;
+    if (sx >= 24 && sx <= W - 24 && sy >= 76 && sy <= H - 110) return;
+    const ang = Math.atan2(dy, dx);
+    const bottom = isSystem ? Math.min(H - 122, systemBubbleBottom) : H - 122;
+    let cx = Math.max(42, Math.min(W - 42, W * 0.5 + Math.cos(ang) * (W * 0.42)));
+    let cy = Math.max(82, Math.min(bottom, H * 0.5 + Math.sin(ang) * (H * 0.36)));
+    // Systems discovered on the same heading often line up exactly. Try the
+    // nearest free spot along the edge without moving individual body bubbles.
+    if (isSystem && bubbleOverlaps(cx, cy)) {
+      const vertical = Math.abs(dx) > Math.abs(dy);
+      for (const offset of [25, -25, 50, -50, 75, -75, 100, -100]) {
+        const x = vertical ? cx : cx + offset, y = vertical ? cy + offset : cy;
+        if (x < 42 || x > W - 42 || y < 82 || y > bottom || bubbleOverlaps(x, y)) continue;
+        cx = x;
+        cy = y;
+        break;
+      }
+    }
+    bubblePositions.push(cx, cy);
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.globalAlpha = opacity;
+    ctx.fillStyle = color;
+    ctx.beginPath(); ctx.arc(0, 0, 11, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#1e2235';
+    ctx.font = '700 10px -apple-system, sans-serif';
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    if (label) ctx.fillText(label, 0, 0.5, 18);
+    else { ctx.beginPath(); ctx.arc(0, 0, 3.2, 0, Math.PI * 2); ctx.fill(); }
+    ctx.restore();
   }
 
   function drawLandingPad() {
