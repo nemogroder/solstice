@@ -328,10 +328,43 @@
     scrollbar-width: none;
   }
   .fleet-bar::-webkit-scrollbar { display: none; }
+  .ship-folder {
+    display: flex;
+    flex: none;
+    gap: 5px;
+    border-radius: 14px;
+    background: rgba(178, 184, 245, .13);
+    box-shadow: 0 0 0 3px rgba(178, 184, 245, .24);
+  }
+  .ship-folder .ship-chip-sub { color: #ced2fd; }
+  .ship-folder:has(.folder-toggle) .ship-chip:first-child { scroll-margin-right: 56px; }
+  .folder-toggle {
+    display: flex; align-items: center; justify-content: center; gap: 7px;
+    min-width: 44px; padding: 0 8px; border: 0; border-radius: 12px;
+    background: transparent; color: var(--cream); font-weight: 700; cursor: pointer;
+    touch-action: manipulation;
+  }
+  .folder-toggle:hover { background: rgba(178, 184, 245, .18); }
+  .folder-toggle::after {
+    content: ''; width: 7px; height: 7px; border: solid currentColor;
+    border-width: 2px 2px 0 0; transform: rotate(45deg);
+  }
+  .folder-toggle[aria-expanded="true"]::after { transform: rotate(-135deg); }
+  .folder-toggle:disabled { opacity: .55; cursor: default; }
+  .ship-chip .ship-name, .ship-chip-top > span:first-child {
+    min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
+  }
+  .ship-chip-top > span:last-child { flex: none; }
+  .ship-chip.active .ship-chip-sub::after {
+    content: '•••'; position: absolute; right: 0; color: var(--butter); letter-spacing: 1px;
+  }
+  .ship-chip.active .ship-chip-sub { position: relative; padding-right: 18px; }
 
   .ship-chip {
     flex: 0 0 auto;
+    scroll-margin-inline: 5px;
     min-width: 132px;
+    max-width: min(212px, 65vw);
     padding: 8px 10px;
     border-radius: 14px;
     border: 1px solid var(--border-soft);
@@ -651,7 +684,7 @@
   .dev-session-links a { color: var(--mint); }
 
   button.brand-pill { font: inherit; cursor: pointer; }
-  #mainMenu {
+  #mainMenu, #shipMenu {
     color: var(--cream);
     background: #293447;
     border: 1px solid var(--border-soft);
@@ -663,7 +696,21 @@
     overflow: auto;
     overscroll-behavior: contain;
   }
-  #mainMenu::backdrop { background: rgba(9, 15, 27, .65); }
+  #mainMenu::backdrop, #shipMenu::backdrop { background: rgba(9, 15, 27, .65); }
+  #shipMenu {
+    width: min(300px, calc(100vw - 32px)); padding: 18px;
+    text-align: center; overflow-wrap: anywhere; border-radius: 22px;
+  }
+  #shipMenu h2 { margin: 0; font-size: 17px; }
+  #shipMenu p { margin: 5px 0 0; font-size: 13px; line-height: 1.4; color: var(--text-muted); }
+  #shipMenuActions, #shipMenu form { display: grid; gap: 8px; grid-template-columns: minmax(0, 1fr); }
+  #shipMenuActions { margin: 14px 0 8px; }
+  #shipMenu button { min-height: 44px; width: 100%; justify-content: center; touch-action: manipulation; }
+  #shipMenu .name-input { width: 100%; font-size: 16px; user-select: text; -webkit-user-select: text; }
+  #shipMenu .wing-option { flex-direction: column; gap: 3px; border-radius: 14px; }
+  #shipMenu small { color: var(--text-muted); }
+  #shipMenu .danger { color: var(--beacon); }
+  #btnJoinWing svg { width: 17px; height: 16px; flex: none; }
   .menu-shell { padding: 24px; }
   .menu-title { display: block; margin: 0 auto; padding: 12px; background: none; border: 0; cursor: pointer; }
   #menuAct { margin: 0 0 18px; text-align: center; font-size: 13px; color: var(--text-muted); }
@@ -744,6 +791,12 @@
     .toast, .prompt-pill { font-size: 12px; line-height: 15px; padding: 3px 8px; }
     .status-panel { padding: 0 9px; }
     .status-detail { min-height: 30px; }
+  }
+
+  @media (max-height: 610px) and (pointer: coarse) {
+    /* Leave the center clear when landing, refueling and joining overlap. */
+    #mapContextButtons { max-width: min(85%, calc(50vw - 36px)); }
+    #mapContextButtons .pill-btn { font-size: 11.5px; padding-inline: 7px; gap: 4px; }
   }
 
   @media (pointer: fine), (min-width: 821px) and (pointer: none) {
@@ -834,6 +887,10 @@
         <span id="btnStationIcon"></span>
         <span>DEPLOY STATION</span>
       </button>
+      <button class="pill-btn periwinkle" id="btnJoinWing" style="display:none;">
+        <svg viewBox="0 0 20 18" fill="currentColor" aria-hidden="true"><path d="M10 0l4 10-4-2-4 2zM4 7l4 10-4-2-4 2zm12 0 4 10-4-2-4 2z"/></svg>
+        <span>JOIN WING</span>
+      </button>
     </div>
 
     <div class="surface-actions pointer-auto" id="surfaceActions" style="display:none;"></div>
@@ -849,6 +906,13 @@
     <div class="fleet-bar glass pointer-auto" id="fleetBar"></div>
   </div>
 </div>
+
+<dialog id="shipMenu" aria-labelledby="shipMenuTitle" aria-describedby="shipMenuDetail">
+  <h2 id="shipMenuTitle"></h2>
+  <p id="shipMenuDetail"></p>
+  <div id="shipMenuActions"></div>
+  <button class="pill-btn ghost" id="closeShipMenu">Cancel</button>
+</dialog>
 
 <!-- 2-Tab Shipyard Modal -->
 <div class="modal-backdrop hidden" id="buildModal">
@@ -1119,6 +1183,8 @@
   const OUTER_RIM_DIST = 3250;
   const NEXT_SYSTEM_STEP = 4200;
   const TANKER_REFUEL_RADIUS = 128;
+  const WING_JOIN_RADIUS = TANKER_REFUEL_RADIUS + 12;
+  const WING_MEMBER_RADIUS = WING_JOIN_RADIUS * 3;
   const HOME_PLANETS = ['earth', 'corala', 'mintra', 'solis', 'vesper', 'halcyon'];
   const WORLDS_PER_SYSTEM = 3;
   const devParams = new URLSearchParams(window.location.search);
@@ -1138,6 +1204,8 @@
     view: 'surface',
     earthGems: 16,
     ships: [],
+    wings: [],
+    wingCounter: 0,
     activeShipId: null,
     planets: [],
     stations: [],
@@ -1489,6 +1557,153 @@
     gameplayChanged();
   }
 
+  // ==================== FLEET WINGS ====================
+  // Only the ordered IDs are saved. The first ship always leads. Rebuild the
+  // lookup and flight slots on roster changes, never during ordinary steering.
+  const wingByShip = new Map();
+  const expandedWings = new Set();
+  let wings = [];
+  let boundaryWarning = null;
+
+  function distanceBetween(a, b) {
+    return Math.hypot(a.x - b.x, a.y - b.y);
+  }
+
+  // Ring checks and close passes only need ships in the adjacent cells.
+  function shipGrid(ships, size) {
+    const cells = new Map();
+    for (const ship of ships) {
+      const key = Math.floor(ship.x / size) + ',' + Math.floor(ship.y / size);
+      if (!cells.has(key)) cells.set(key, []);
+      cells.get(key).push(ship);
+    }
+    return function* nearby(point) {
+      const col = Math.floor(point.x / size), row = Math.floor(point.y / size);
+      for (let y = row - 1; y <= row + 1; y++) {
+        for (let x = col - 1; x <= col + 1; x++) {
+          const group = cells.get(x + ',' + y);
+          if (group) yield* group;
+        }
+      }
+    };
+  }
+
+  function indexWings() {
+    const byId = new Map(state.ships.map(s => [s.id, s]));
+    wingByShip.clear();
+    boundaryWarning = null;
+    wings = state.wings.map(record => {
+      const ships = record.shipIds.map(id => byId.get(id));
+      const wing = { record, ships, lead: ships[0], slots: formationSlots(ships) };
+      for (const ship of ships) wingByShip.set(ship, wing);
+      return wing;
+    });
+  }
+
+  function wingChanged() {
+    indexWings();
+    gameplayChanged();
+  }
+
+  function nextWingNumber() {
+    if (state.wingCounter < Number.MAX_SAFE_INTEGER) return state.wingCounter + 1;
+    // A malformed counter at the numeric limit must not prevent recruitment.
+    const used = new Set(state.wings.map(record => record.id));
+    let serial = 1;
+    while (used.has('wing_' + serial)) serial++;
+    return serial;
+  }
+
+  function createWing(ship, name) {
+    if (ship.landedOn || wingByShip.has(ship) || !label(name)) return;
+    const serial = nextWingNumber();
+    state.wingCounter = Math.max(state.wingCounter, serial);
+    state.wings.push({ id: 'wing_' + serial, name: name.trim(), shipIds: [ship.id] });
+    wingChanged();
+  }
+
+  function canJoinWing(ship, wing) {
+    return !ship.landedOn && !wingByShip.has(ship) && wingByShip.get(wing.lead) === wing &&
+      distanceBetween(ship, wing.lead) <= WING_JOIN_RADIUS;
+  }
+
+  function joinWing(ship, wing) {
+    if (!canJoinWing(ship, wing)) return showToast('Move closer to the lead ship to join.');
+    wing.record.shipIds.push(ship.id);
+    wingChanged();
+  }
+
+  function disbandWing(wing) {
+    expandedWings.delete(wing.record.id);
+    state.wings = state.wings.filter(record => record !== wing.record);
+    wingChanged();
+  }
+
+  function leaveWing(ship) {
+    const wing = wingByShip.get(ship);
+    if (!wing || wing.lead === ship) return;
+    wing.record.shipIds = wing.record.shipIds.filter(id => id !== ship.id);
+    wingChanged();
+  }
+
+  function makeWingLead(ship) {
+    const wing = wingByShip.get(ship);
+    if (!wing || wing.lead === ship || ship.landedOn) return;
+    if (wing.ships.some(s => distanceBetween(s, ship) > WING_MEMBER_RADIUS)) {
+      return showToast('Regroup wing before transferring leadership.');
+    }
+    wing.record.shipIds = [ship.id, ...wing.record.shipIds.filter(id => id !== ship.id)];
+    wingChanged();
+  }
+
+  // Only the active wing can change its distances this frame.
+  function checkWingRange(ship, wing) {
+    if (ship !== wing.lead) {
+      const distance = distanceBetween(ship, wing.lead);
+      if (distance > WING_MEMBER_RADIUS) {
+        leaveWing(ship);
+        showToast(ship.name + ' left ' + wing.record.name + '. Return to its ring to rejoin.');
+      } else if (distance >= WING_MEMBER_RADIUS * 0.76) boundaryWarning = wing;
+      else if (distance < WING_MEMBER_RADIUS * 0.68) boundaryWarning = null;
+      return;
+    }
+    if (!wing.ships.some(s => distanceBetween(s, ship) > WING_MEMBER_RADIUS)) return;
+    const remaining = wing.ships.filter(s => distanceBetween(s, ship) <= WING_MEMBER_RADIUS);
+    const lost = wing.ships.length - remaining.length;
+    wing.record.shipIds = remaining.map(s => s.id);
+    wingChanged();
+    showToast(lost + (lost === 1 ? ' ship fell' : ' ships fell') + ' out of range of ' + wing.record.name + '.');
+  }
+
+  // Additive v1 migration. Recover only valid free ships, in saved order.
+  // First valid claim wins. Never promote a replacement for an invalid lead.
+  function restoreWingRecords(game, source) {
+    const byId = new Map(game.ships.map(s => [s.id, s]));
+    const claimed = new Set(), ids = new Set();
+    game.wings = [];
+    game.wingCounter = count(source.wingCounter) ? source.wingCounter : 0;
+    if (!Array.isArray(source.wings)) return;
+    for (const record of source.wings) {
+      if (!label(record?.id) || !/^wing_[1-9]\d*$/.test(record.id) ||
+          ids.has(record.id) || !Array.isArray(record.shipIds)) continue;
+      const serial = Number(record.id.slice(5));
+      if (!count(serial)) continue;
+      const lead = byId.get(record.shipIds[0]);
+      if (!lead || lead.landedOn || claimed.has(lead)) continue;
+      const shipIds = [];
+      for (const id of record.shipIds) {
+        const ship = byId.get(id);
+        if (!ship || ship.landedOn || claimed.has(ship) || distanceBetween(ship, lead) > WING_MEMBER_RADIUS) continue;
+        claimed.add(ship);
+        shipIds.push(id);
+      }
+      game.wingCounter = Math.max(game.wingCounter, serial);
+      const name = label(record.name) ? record.name.trim() : 'Wing ' + serial;
+      ids.add(record.id);
+      game.wings.push({ id: record.id, name, shipIds });
+    }
+  }
+
   // ==================== SAVE FORMAT ====================
   const SAVE_KEY = 'solstice.autosave';
   const SAVE_VERSION = 1;
@@ -1612,6 +1827,7 @@
     }
     const active = game.ships.find(s => s.id === game.activeShipId);
     checkSave(active && game.view === (active.landedOn ? 'surface' : 'map'));
+    restoreWingRecords(game, source);
     return game;
   }
 
@@ -1716,6 +1932,9 @@
 
   function restoreGame(game) {
     Object.assign(state, game);
+    expandedWings.clear();
+    indexWings();
+    for (const ship of wingByShip.keys()) parkedShips.add(ship);
     actDelay = 0;
     el('actCard').hidden = true;
     updateMenuAct();
@@ -1865,7 +2084,10 @@
         else if (!state.prompts.firstHarvest && b.nodes.some(n => n.available)) msg = 'Tap the glowing crystals on the surface to harvest Star Gems.';
       }
     } else if (ship.stranded) {
-      msg = ship.name + ' is waiting with low fuel. Send a Tanker or dock at a Space Station.';
+      msg = ship.name + ' is out of fuel. Send a Tanker' +
+        (wingByShip.get(ship)?.lead === ship ? ' or transfer leadership.' : ' or dock at a Space Station.');
+    } else if (wingByShip.get(ship)?.lead === ship && !state.prompts.firstMap) {
+      msg = 'Steer to lead your wing. Tap your ship card again to manage it.';
     } else if (!state.prompts.firstMap) {
       msg = 'Use the joystick, arrows or WASD to steer toward a ? planet and press LAND.';
     }
@@ -1893,36 +2115,202 @@
     updateStatusLayout();
   }
 
+  const shipMenu = el('shipMenu');
+  const chipFuels = new Map();
+
+  function fuelFraction(ship) {
+    return ship.fuel / SHIP_TYPES[ship.type].maxFuel;
+  }
+
+  function fuelColor(pct, normal) {
+    return pct <= 15 ? 'var(--beacon)' : pct <= 30 ? 'var(--amber)' : normal;
+  }
+
+  function updateChipFuel(ship) {
+    const chip = chipFuels.get(ship);
+    if (!chip || chip.fuel === ship.fuel) return;
+    chip.fuel = ship.fuel;
+    const pct = fuelFraction(ship) * 100;
+    chip.bar.style.width = pct.toFixed(1) + '%';
+    chip.bar.style.background = fuelColor(pct, SHIP_TYPES[ship.type].color);
+  }
+
+  function selectShip(ship) {
+    AudioFX.click();
+    clearFlightInput();
+    const previous = getActiveShip();
+    if (ship === previous) return openShipMenu(ship);
+    const wing = wingByShip.get(previous);
+    if (wing) {
+      for (const s of wing.ships) parkedShips.add(s);
+      wing.heading = undefined;
+    }
+    boundaryWarning = null;
+    state.activeShipId = ship.id;
+    if (ship.landedOn) state.view = 'surface';
+    else { state.view = 'map'; state.camera.x = ship.x; state.camera.y = ship.y; }
+    gameplayChanged();
+  }
+
+  function shipCard(ship, wing) {
+    const def = SHIP_TYPES[ship.type];
+    const active = ship.id === state.activeShipId;
+    const chip = document.createElement('button');
+    chip.className = 'ship-chip' + (active ? ' active' : '') + (ship.stranded ? ' stranded' : '');
+    chip.dataset.ship = ship.id;
+    chip.setAttribute('aria-pressed', String(active));
+    if (active) chip.setAttribute('aria-haspopup', 'dialog');
+    chip.innerHTML =
+      '<div class="ship-chip-top">' +
+        '<span style="display:inline-flex;align-items:center;gap:5px;">' + ICONS[ship.type](def.color) + '<span class="ship-name"></span></span>' +
+        '<span style="font-size:10px;color:var(--text-muted);">' + def.label + '</span>' +
+      '</div>' +
+      '<div class="ship-chip-sub"></div><div class="mini-fuel"><div></div></div>';
+    chip.querySelector('.ship-name').textContent = ship.name;
+    let status = ship.landedOn ? 'At ' + getBody(ship.landedOn).name : 'In space';
+    if (wing) status = (wing.lead === ship ? 'Lead · ' : '') + wing.record.name;
+    if (ship.stranded) status = wing ? 'No fuel · ' + status : 'Waiting (no fuel)';
+    chip.querySelector('.ship-chip-sub').textContent = status;
+    chip.title = ship.name + ' · ' + status + (active ? ' · Ship menu' : '');
+    chipFuels.set(ship, { bar: chip.querySelector('.mini-fuel > div') });
+    updateChipFuel(ship);
+    chip.addEventListener('click', () => selectShip(ship));
+    return chip;
+  }
+
+  function shipFolder(wing) {
+    const { record, ships, lead } = wing;
+    const folder = document.createElement('div');
+    folder.className = 'ship-folder';
+    folder.setAttribute('role', 'group');
+    folder.setAttribute('aria-label', record.name);
+    folder.append(shipCard(lead, wing));
+    if (ships.length === 1) return folder;
+
+    const activeMember = lead.id !== state.activeShipId && record.shipIds.includes(state.activeShipId);
+    if (activeMember) expandedWings.add(record.id);
+    const open = expandedWings.has(record.id);
+    const toggle = document.createElement('button');
+    toggle.className = 'folder-toggle';
+    toggle.textContent = ships.length;
+    toggle.disabled = activeMember;
+    toggle.title = activeMember ? 'Select the lead ship to collapse' : (open ? 'Collapse ' : 'Expand ') + record.name;
+    toggle.setAttribute('aria-label', toggle.title + ' · ' + ships.length + ' ships');
+    toggle.setAttribute('aria-expanded', String(open));
+    toggle.addEventListener('click', () => {
+      AudioFX.click();
+      if (open) {
+        expandedWings.delete(record.id);
+        for (const ship of ships) chipFuels.delete(ship);
+      } else expandedWings.add(record.id);
+      const next = shipFolder(wing);
+      folder.replaceWith(next);
+      next.querySelector('.folder-toggle').focus({ preventScroll: true });
+    });
+    folder.append(toggle);
+    if (open) for (const ship of ships) if (ship !== lead) folder.append(shipCard(ship, wing));
+    return folder;
+  }
+
   function renderFleetBar() {
     const bar = el('fleetBar');
-    bar.innerHTML = '';
-    for (let i = 0; i < state.ships.length; i++) {
-      const s = state.ships[i];
-      const def = SHIP_TYPES[s.type];
-      const pct = Math.max(0, Math.min(100, (s.fuel / def.maxFuel) * 100));
-      const b = s.landedOn ? getBody(s.landedOn) : null;
-      const status = b ? 'At ' + b.name : (s.stranded ? 'Waiting (no fuel)' : 'In space');
+    const scroll = bar.scrollLeft;
+    const fragment = document.createDocumentFragment();
+    chipFuels.clear();
+    // Anchor a folder at its earliest built ship, even after a lead change.
+    const shown = new Set();
+    for (const ship of state.ships) {
+      const wing = wingByShip.get(ship);
+      if (!wing) fragment.append(shipCard(ship));
+      else if (!shown.has(wing)) {
+        shown.add(wing);
+        fragment.append(shipFolder(wing));
+      }
+    }
+    bar.replaceChildren(fragment);
+    bar.scrollLeft = scroll;
+    bar.querySelector('.active')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  }
 
-      const chip = document.createElement('button');
-      chip.className = 'ship-chip' + (s.id === state.activeShipId ? ' active' : '') + (s.stranded ? ' stranded' : '');
-      chip.innerHTML =
-        '<div class="ship-chip-top">' +
-          '<span style="display:inline-flex;align-items:center;gap:5px;">' + ICONS[s.type](def.color) + '<span class="ship-name"></span></span>' +
-          '<span style="font-size:10px;color:var(--text-muted);">' + def.label + '</span>' +
-        '</div>' +
-        '<div class="ship-chip-sub"></div>' +
-        '<div class="mini-fuel"><div style="width:' + pct.toFixed(1) + '%;background:' + ((s.stranded || pct <= 15) ? 'var(--beacon)' : (pct <= 30 ? 'var(--amber)' : def.color)) + ';"></div></div>';
-      chip.querySelector('.ship-name').textContent = s.name;
-      chip.querySelector('.ship-chip-sub').textContent = status;
-      chip.addEventListener('click', () => {
-        AudioFX.click();
-        releaseJoystick();
-        state.activeShipId = s.id;
-        if (s.landedOn) state.view = 'surface';
-        else { state.view = 'map'; state.camera.x = s.x; state.camera.y = s.y; }
+  function showShipMenu(title, detail) {
+    clearFlightInput();
+    closeStatusPanel();
+    el('shipMenuTitle').textContent = title;
+    el('shipMenuDetail').textContent = detail;
+    el('shipMenuActions').replaceChildren();
+    if (!shipMenu.open) shipMenu.showModal();
+  }
+
+  function closeShipMenu() {
+    shipMenu.close();
+    clearFlightInput();
+    lastTime = performance.now();
+  }
+
+  function shipAction(title, action, style = '') {
+    const button = document.createElement('button');
+    button.className = 'menu-button ' + style;
+    button.textContent = title;
+    button.addEventListener('click', () => {
+      AudioFX.click();
+      action();
+    });
+    el('shipMenuActions').append(button);
+    return button;
+  }
+
+  function nameWing(ship, wing) {
+    showShipMenu(wing ? 'Rename Wing' : 'Create Wing', 'Lead ship · ' + ship.name);
+    const form = document.createElement('form');
+    form.innerHTML = '<input class="name-input" aria-label="Wing name" maxlength="24" required>' +
+      '<button class="pill-btn periwinkle">' + (wing ? 'Save Name' : 'Create Wing') + '</button>';
+    const input = form.querySelector('input');
+    input.value = wing ? wing.record.name : 'Wing ' + nextWingNumber();
+    form.addEventListener('submit', event => {
+      event.preventDefault();
+      const name = input.value.trim();
+      if (!name) return input.focus();
+      closeShipMenu();
+      if (wing) {
+        wing.record.name = name;
         gameplayChanged();
-      });
-      bar.appendChild(chip);
+      } else createWing(ship, name);
+    });
+    el('shipMenuActions').append(form);
+    input.focus();
+    input.select();
+  }
+
+  function openShipMenu(ship) {
+    const wing = wingByShip.get(ship);
+    if (!wing) {
+      showShipMenu(ship.name, ship.landedOn ? 'Launch or undock to create a wing.' : SHIP_TYPES[ship.type].label + ' · In space');
+      shipAction('Assign as Lead Ship', () => nameWing(ship)).disabled = !!ship.landedOn;
+    } else if (wing.lead === ship) {
+      showShipMenu(wing.record.name, 'Lead ship · ' + ship.name);
+      shipAction('Rename Wing', () => nameWing(ship, wing));
+      shipAction('Disband Wing', () => {
+        showShipMenu('Disband ' + wing.record.name + '?', 'All ships will become independent.');
+        shipAction('Disband Wing', () => { closeShipMenu(); disbandWing(wing); }, 'danger');
+      }, 'danger');
+    } else {
+      showShipMenu(ship.name, wing.record.name + ' · Led by ' + wing.lead.name);
+      shipAction('Make Lead Ship', () => { closeShipMenu(); makeWingLead(ship); });
+      shipAction('Leave Wing', () => { closeShipMenu(); leaveWing(ship); });
+    }
+  }
+
+  function chooseWing() {
+    const ship = getActiveShip();
+    const nearby = wings.filter(wing => canJoinWing(ship, wing));
+    if (!nearby.length) return;
+    // Freeze the list in creation order while choosing, even in overlapping rings.
+    showShipMenu('Join Wing', 'Choose a wing for ' + ship.name + '.');
+    for (const wing of nearby) {
+      const button = shipAction(wing.record.name, () => { closeShipMenu(); joinWing(ship, wing); }, 'wing-option');
+      const lead = document.createElement('small');
+      lead.textContent = 'Led by ' + wing.lead.name + ' · #' + wing.record.id.slice(5);
+      button.append(lead);
     }
   }
 
@@ -2093,6 +2481,7 @@
       el('btnLand').style.display = 'none';
       el('btnMapRefuel').style.display = 'none';
       el('btnDeployStation').style.display = 'none';
+      el('btnJoinWing').style.display = 'none';
     }
   }
 
@@ -2190,6 +2579,7 @@
   function launchShip(ship) {
     const b = getBody(ship.landedOn);
     if (!b) return;
+    parkedShips.delete(ship);
     AudioFX.launch();
     state.prompts.landedEarth = true;
     ship.landedOn = null;
@@ -2206,6 +2596,12 @@
   }
 
   function landShip(ship, b) {
+    const wing = wingByShip.get(ship);
+    if (wing?.lead === ship) {
+      showToast('Transfer leadership or disband ' + wing.record.name + ' before ' +
+        (b.isStation ? 'docking.' : 'landing.'));
+      return;
+    }
     if (!b.isStation && !b.discovered) {
       if (ship.type !== 'scout') {
         showToast('Send a Scout ship to reveal this planet first.');
@@ -2242,7 +2638,8 @@
       if (ship.type === 'tanker') ship.reserveFuel = def.reserveMax;
     }
 
-    gameplayChanged();
+    if (wing) leaveWing(ship);
+    else gameplayChanged();
   }
 
   function transferFuel(tanker, target) {
@@ -2364,6 +2761,205 @@
     return null;
   }
 
+  // ==================== FLIGHT & FORMATIONS ====================
+  // Parked ships keep their saved velocities, but selecting a former follower
+  // or restoring a wing must not act as a fresh flight command.
+  const parkedShips = new WeakSet();
+
+  function formationSlots(ships) {
+    // Stagger pairs across widening rear arcs. Allow room for a tanker's
+    // long hull and a sail's span, compressing only for very large fleets.
+    const rows = Math.ceil((Math.sqrt(1 + 4 * (ships.length - 1)) - 1) / 2);
+    const large = ships.some(s => s.type === 'tanker' || s.type === 'sail');
+    const gap = Math.min(large ? 64 : 56, WING_MEMBER_RADIUS * 0.8 / Math.max(1, rows));
+    const slots = [];
+    for (let row = 1; row <= rows; row++) {
+      for (let pair = 0; pair < row; pair++) {
+        const angle = (pair + 0.5) * 1.4 / row;
+        for (const side of [-1, 1]) {
+          const ship = ships[slots.length + 1];
+          if (!ship) return slots;
+          slots.push({ ship, back: Math.cos(angle) * gap * row, side: side * Math.sin(angle) * gap * row });
+        }
+      }
+    }
+    return slots;
+  }
+
+  function turnToward(angle, target, step) {
+    const delta = Math.atan2(Math.sin(target - angle), Math.cos(target - angle));
+    return angle + Math.max(-step, Math.min(step, delta));
+  }
+
+  function steerClear(slot, neighbors) {
+    const ship = slot.ship;
+    const moving = !parkedShips.has(ship);
+    // Look slightly ahead to brake for crossing paths. Never push a neighbor
+    // or alter its position, even if several ships launched at the same point.
+    for (const other of neighbors) {
+      if (other === ship) continue;
+      const passing = !other.stranded && !parkedShips.has(other);
+      const x = ship.x - other.x + 0.22 * ((moving ? ship.vx : 0) - (passing ? other.vx : 0));
+      const y = ship.y - other.y + 0.22 * ((moving ? ship.vy : 0) - (passing ? other.vy : 0));
+      const distance = Math.hypot(x, y);
+      if (distance < 0.01 || distance > 48) continue;
+      const weight = 2.5 * (48 - distance) / distance;
+      slot.dx += x * weight;
+      slot.dy += y * weight;
+    }
+  }
+
+  // The pilot and follower steering supply thrust vectors to the same engines.
+  // As in solo flight a powered tick costs one class-specific burn, even at
+  // the speed limit. Unpowered drift uses drag and lets Solar Sails recharge.
+  function moveShip(ship, dt, drag, tx, ty, limit) {
+    const def = SHIP_TYPES[ship.type];
+    if ((tx || ty) && ship.fuel > 0 && limit > 0) {
+      if (parkedShips.delete(ship)) ship.vx = ship.vy = 0;
+      const power = def.speed * 1.9 * dt;
+      ship.vx += tx * power;
+      ship.vy += ty * power;
+      ship.fuel = Math.max(0, ship.fuel - def.fuelBurn * dt);
+      if (Math.random() < 0.65) {
+        state.particles.push({
+          x: ship.x - Math.cos(ship.angle) * 16 + (Math.random() - 0.5) * 4,
+          y: ship.y - Math.sin(ship.angle) * 16 + (Math.random() - 0.5) * 4,
+          vx: -Math.cos(ship.angle) * 35, vy: -Math.sin(ship.angle) * 35,
+          life: 0.42, maxLife: 0.42, r: 2.8 + Math.random() * 2, color: def.color
+        });
+      }
+      if (!ship.fuel) {
+        ship.stranded = true;
+        showToast(ship.name + ' is out of fuel and waiting for a Tanker.', 3400);
+      }
+    } else if (!ship.stranded && ship.type === 'sail' && ship.fuel < def.maxFuel) {
+      ship.fuel = Math.min(def.maxFuel, ship.fuel + 3.2 * dt);
+    }
+    updateChipFuel(ship);
+    if (parkedShips.has(ship)) return;
+
+    ship.vx *= drag;
+    ship.vy *= drag;
+    const speed = Math.hypot(ship.vx, ship.vy);
+    if (speed > limit) {
+      ship.vx *= limit / speed;
+      ship.vy *= limit / speed;
+    }
+    ship.x += ship.vx * dt;
+    ship.y += ship.vy * dt;
+    if (ship.stranded && wingByShip.has(ship)) parkedShips.add(ship);
+  }
+
+  function wingCruiseSpeed(wing) {
+    let speed = SHIP_TYPES[wing.lead.type].speed;
+    for (const { ship } of wing.slots) {
+      if (!ship.stranded) speed = Math.min(speed, SHIP_TYPES[ship.type].speed);
+    }
+    return speed;
+  }
+
+  function prepareFormation(wing, thrust, dt) {
+    const lead = wing.lead;
+    const speed = Math.hypot(lead.vx, lead.vy);
+    const direction = speed > 10 && !parkedShips.has(lead)
+      ? Math.atan2(lead.vy, lead.vx) : lead.angle + (thrust < 0 ? Math.PI : 0);
+    wing.heading = turnToward(wing.heading ?? direction, direction, dt * 1.6);
+    const cos = Math.cos(wing.heading), sin = Math.sin(wing.heading);
+    const nearby = shipGrid(wing.ships, 96);
+    const cruise = wingCruiseSpeed(wing);
+    let lag = 0, clearance = WING_MEMBER_RADIUS;
+    for (const slot of wing.slots) {
+      const ship = slot.ship;
+      if (ship.stranded) continue;
+      slot.dx = lead.x - ship.x - cos * slot.back - sin * slot.side;
+      slot.dy = lead.y - ship.y - sin * slot.back + cos * slot.side;
+      const error = Math.hypot(slot.dx, slot.dy);
+      lag = Math.max(lag, error);
+      if (error > 80) {
+        slot.dx *= 80 / error;
+        slot.dy *= 80 / error;
+      }
+      steerClear(slot, nearby(ship));
+      clearance = Math.min(clearance, WING_MEMBER_RADIUS - distanceBetween(lead, ship));
+    }
+    // Give even the slowest follower catch-up room. Resume full cruise once
+    // together. Near the boundary let mobile stragglers turn inward first.
+    const pace = cruise * Math.max(0.5, 1 - Math.max(0, lag - 8) / 260);
+    return Math.min(pace, Math.max(0, clearance - 8) * 3);
+  }
+
+  function followLeader(slot, lead, dt, drag, forming) {
+    const ship = slot.ship;
+    const def = SHIP_TYPES[ship.type];
+    const parked = parkedShips.has(ship);
+    const holding = parkedShips.has(lead);
+    let dx = (holding ? 0 : lead.vx) - (parked ? 0 : ship.vx * drag);
+    let dy = (holding ? 0 : lead.vy) - (parked ? 0 : ship.vy * drag);
+    if (forming) {
+      dx += slot.dx * 2.4;
+      dy += slot.dy * 2.4;
+    } else if (parked || Math.hypot(dx, dy) <= 4) {
+      // After a turn, finish matching velocities before coasting together.
+      // Never chase a slot once the pilot has released the throttle.
+      return moveShip(ship, dt, drag, 0, 0, def.speed);
+    }
+    // Bound steering by the same acceleration and hull speed as direct control.
+    dx /= drag;
+    dy /= drag;
+    const scale = Math.max(def.speed * 1.9 * dt, Math.hypot(dx, dy));
+    moveShip(ship, dt, drag, dx / scale, dy / scale, def.speed);
+    if (Math.hypot(ship.vx, ship.vy) > 1) {
+      ship.angle = turnToward(ship.angle, Math.atan2(ship.vy, ship.vx), def.turnSpeed * dt);
+    }
+  }
+
+  function updateFlight(ship, dt) {
+    const wing = wingByShip.get(ship);
+    const leading = wing?.lead === ship && wing.slots.length > 0;
+    const def = SHIP_TYPES[ship.type];
+    const drag = Math.pow(0.28, dt);
+    let thrust = 0;
+    if (!ship.stranded) {
+      if (state.keys.left || stick.x < 0) ship.angle -= def.turnSpeed * dt;
+      if (state.keys.right || stick.x > 0) ship.angle += def.turnSpeed * dt;
+      if (state.keys.up || stick.y < 0) thrust = 1;
+      if (state.keys.down || stick.y > 0) thrust = -0.55;
+    }
+    const coasting = !parkedShips.has(ship) && Math.hypot(ship.vx, ship.vy) > 0.5;
+    const coordinating = leading && !ship.stranded && (thrust !== 0 || coasting);
+    let limit = def.speed;
+    if (coordinating) limit = thrust ? prepareFormation(wing, thrust, dt) : wingCruiseSpeed(wing);
+    let depleted = false;
+    if (!wing || !ship.stranded) {
+      const hadFuel = !ship.stranded;
+      moveShip(ship, dt, drag, Math.cos(ship.angle) * thrust, Math.sin(ship.angle) * thrust, limit);
+      depleted = hadFuel && ship.stranded;
+    }
+    if (coordinating) {
+      for (const slot of wing.slots) {
+        const other = slot.ship;
+        if (other.stranded) continue;
+        followLeader(slot, ship, dt, drag, thrust !== 0);
+        if (other.stranded) depleted = true;
+      }
+    }
+    if (wing) checkWingRange(ship, wing);
+    if (depleted && wingByShip.get(ship) === wing) gameplayChanged();
+  }
+
+  function checkDiscovery(ship, distance) {
+    if (distance < state.nextSystemDist - WING_MEMBER_RADIUS) return;
+    const wing = wingByShip.get(ship);
+    // A follower can cross first on a turn. Use the original distance and
+    // discovery path, after the pilot's rim warning and before the HUD refresh.
+    const explorer = distance >= state.nextSystemDist ? ship : wing?.lead === ship &&
+      wing.ships.find(s => Math.hypot(s.x, s.y) >= state.nextSystemDist);
+    if (explorer) {
+      spawnProceduralSystem(explorer);
+      updateTopStats();
+    }
+  }
+
   // ==================== UPDATE LOOP ====================
   function update(dt) {
     state.time += dt;
@@ -2400,44 +2996,7 @@
 
     const ship = getActiveShip();
     if (state.view === 'map' && ship && !ship.landedOn) {
-      const def = SHIP_TYPES[ship.type];
-      if (!ship.stranded) {
-        if (state.keys.left || stick.x < 0) ship.angle -= def.turnSpeed * dt;
-        if (state.keys.right || stick.x > 0) ship.angle += def.turnSpeed * dt;
-        let thrust = 0;
-        if (state.keys.up || stick.y < 0) thrust = 1;
-        if (state.keys.down || stick.y > 0) thrust = -0.55;
-
-        if (thrust !== 0 && ship.fuel > 0) {
-          ship.vx += Math.cos(ship.angle) * def.speed * 1.9 * thrust * dt;
-          ship.vy += Math.sin(ship.angle) * def.speed * 1.9 * thrust * dt;
-          ship.fuel = Math.max(0, ship.fuel - def.fuelBurn * dt);
-          if (Math.random() < 0.65) {
-            state.particles.push({
-              x: ship.x - Math.cos(ship.angle) * 16 + (Math.random() - 0.5) * 4,
-              y: ship.y - Math.sin(ship.angle) * 16 + (Math.random() - 0.5) * 4,
-              vx: -Math.cos(ship.angle) * 35, vy: -Math.sin(ship.angle) * 35,
-              life: 0.42, maxLife: 0.42, r: 2.8 + Math.random() * 2, color: def.color
-            });
-          }
-          if (ship.fuel <= 0) {
-            ship.fuel = 0;
-            ship.stranded = true;
-            showToast(ship.name + ' is out of fuel and waiting for a Tanker.', 3400);
-            gameplayChanged();
-          }
-        } else if (ship.type === 'sail' && ship.fuel < def.maxFuel) {
-          // Solar Sail gently recharges in starlight when coasting
-          ship.fuel = Math.min(def.maxFuel, ship.fuel + 3.2 * dt);
-        }
-      }
-
-      const drag = Math.pow(0.28, dt);
-      ship.vx *= drag; ship.vy *= drag;
-      const spd = Math.hypot(ship.vx, ship.vy);
-      if (spd > def.speed) { ship.vx = (ship.vx / spd) * def.speed; ship.vy = (ship.vy / spd) * def.speed; }
-      ship.x += ship.vx * dt;
-      ship.y += ship.vy * dt;
+      updateFlight(ship, dt);
 
       state.camera.x += (ship.x - state.camera.x) * Math.min(1, dt * 6.5);
       state.camera.y += (ship.y - state.camera.y) * Math.min(1, dt * 6.5);
@@ -2454,29 +3013,32 @@
         state.lastChimeAt = state.time;
         AudioFX.mysteryChime();
       }
-      if (distFromOrigin >= state.nextSystemDist) {
-        spawnProceduralSystem(ship);
-        updateTopStats();
-      }
-
+      checkDiscovery(ship, distFromOrigin);
       updateMapHUD(ship);
     }
   }
 
   function updateMapHUD(ship) {
     const def = SHIP_TYPES[ship.type];
-    el('mapShipName').textContent = ship.name;
-    el('mapShipType').textContent = def.label;
-    const fuelPct = Math.round((ship.fuel / def.maxFuel) * 100);
-    el('mapShipFuel').textContent = 'Fuel ' + fuelPct + '%';
-    el('mapShipFuel').style.color = (ship.stranded || fuelPct <= 15) ? 'var(--beacon)' : (fuelPct <= 30 ? 'var(--amber)' : 'var(--mint)');
-    if (ship.type === 'tanker') el('mapShipCargo').textContent = 'Reserve ' + Math.round(ship.reserveFuel);
-    else if (ship.type === 'transport') el('mapShipCargo').textContent = 'People ' + ship.cargo + '/' + def.cargoCap;
-    else el('mapShipCargo').textContent = 'Gems ' + ship.cargo + '/' + def.cargoCap;
+    const wing = wingByShip.get(ship);
+    const leading = wing?.lead === ship;
+    let fraction = fuelFraction(ship);
+    if (leading) for (const member of wing.ships) fraction = Math.min(fraction, fuelFraction(member));
+    const fuelPct = Math.round(fraction * 100);
+    setHudText('mapShipName', ship.name);
+    setHudText('mapShipType', def.label);
+    setHudText('mapShipFuel', (leading ? 'Wing ' : 'Fuel ') + fuelPct + '%');
+    el('mapShipFuel').style.color = fuelColor(fuelPct, 'var(--mint)');
+    if (ship.type === 'tanker') setHudText('mapShipCargo', 'Reserve ' + Math.round(ship.reserveFuel));
+    else setHudText('mapShipCargo', (ship.type === 'transport' ? 'People ' : 'Gems ') + ship.cargo + '/' + def.cargoCap);
 
     const strip = el('mapCargoStrip');
-    strip.innerHTML = '';
-    if (ship.type === 'supply' && ship.slots) {
+    const cargo = ship.slots ? 'supply:' + ship.slots.join(',') : '';
+    if (strip.dataset.cargo !== cargo) {
+      strip.dataset.cargo = cargo;
+      strip.replaceChildren();
+    }
+    if (ship.slots && !strip.childElementCount) {
       for (let i = 0; i < 3; i++) {
         const id = ship.slots[i];
         const sl = document.createElement('div');
@@ -2503,11 +3065,17 @@
     const btnRefuel = el('btnMapRefuel');
     if (tanker && ship.fuel < def.maxFuel - 1) {
       btnRefuel.style.display = 'inline-flex';
-      el('tankerTargetName').textContent = tanker.name.toUpperCase();
+      setHudText('tankerTargetName', tanker.name.toUpperCase());
     } else btnRefuel.style.display = 'none';
 
     const hasCore = ship.type === 'supply' && ship.slots && ship.slots.indexOf('station_core') !== -1;
     el('btnDeployStation').style.display = hasCore && !nearby ? 'inline-flex' : 'none';
+    el('btnJoinWing').style.display = !wing && wings.some(w => canJoinWing(ship, w)) ? 'inline-flex' : 'none';
+  }
+
+  function setHudText(id, text) {
+    const element = el(id);
+    if (element.textContent !== text) element.textContent = text;
   }
 
   // Visual effects use their own clock and never advance gameplay timers.
@@ -2952,6 +3520,40 @@
     ctx.restore();
   }
 
+  function drawWingRings() {
+    if (!wings.length) return;
+    let nearby;
+    ctx.save();
+    ctx.lineWidth = 1.8;
+    ctx.setLineDash([10, 5, 2, 5]);
+    ctx.strokeStyle = 'rgba(199, 184, 255, 0.68)';
+    for (const wing of wings) {
+      const { lead } = wing;
+      if (Math.abs(lead.x - state.camera.x) > W / 2 + WING_JOIN_RADIUS ||
+          Math.abs(lead.y - state.camera.y) > H / 2 + WING_JOIN_RADIUS) continue;
+      if (wing.ships.length > 1) {
+        nearby ??= shipGrid(state.ships.filter(s => !s.landedOn && !wingByShip.has(s)), WING_JOIN_RADIUS);
+        let recruiting = false;
+        for (const ship of nearby(lead)) {
+          if (canJoinWing(ship, wing)) { recruiting = true; break; }
+        }
+        if (!recruiting) continue;
+      }
+      ctx.beginPath();
+      ctx.arc(lead.x, lead.y, WING_JOIN_RADIUS, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    if (boundaryWarning) {
+      const { lead } = boundaryWarning;
+      ctx.strokeStyle = 'rgba(245, 185, 113, 0.75)';
+      ctx.setLineDash([8, 8]);
+      ctx.beginPath();
+      ctx.arc(lead.x, lead.y, WING_MEMBER_RADIUS, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
   function renderMap() {
     const grad = ctx.createRadialGradient(W * 0.5, H * 0.5, 40, W * 0.5, H * 0.5, Math.max(W, H) * 0.85);
     if (state.outerGlow > 0.02) {
@@ -3045,6 +3647,7 @@
       }
     }
 
+    drawWingRings();
     for (let i = 0; i < state.particles.length; i++) {
       const pt = state.particles[i];
       ctx.globalAlpha = Math.max(0, pt.life / pt.maxLife);
@@ -3158,6 +3761,7 @@
     tanker: new Path2D('M-1 -7H1V5H-1Z M-3 -4Q-6 -4 -6 -1V3Q-6 6 -3 6Q-2 6 -2 3V-1Q-2 -4 -3 -4Z M3 -4Q6 -4 6 -1V3Q6 6 3 6Q2 6 2 3V-1Q2 -4 3 -4Z'),
     sail: new Path2D('M0 -7 7 4 2 5 0 2 -2 5 -7 4Z'),
     group: new Path2D('M-3 -5 0 0 -3 -1 -6 0Z M3 -5 6 0 3 -1 0 0Z'),
+    wing: new Path2D('M0 -8 3 -1 0 -2 -3 -1Z M-5 -3 -2 4 -5 3 -8 4Z M5 -3 8 4 5 3 2 4Z'),
     stranded: new Path2D('M0 -6C-2 -3 -4 0 -4 2A4 4 0 0 0 4 2C4 0 2 -3 0 -6Z')
   };
   const beaconMembership = new WeakMap();
@@ -3171,8 +3775,14 @@
 
   function collectShipBeacons(active, activeSystem) {
     const candidates = [];
+    const activeWing = wingByShip.get(active);
     for (const ship of state.ships) {
       if (ship === active || ship.landedOn !== null) continue;
+      const wing = wingByShip.get(ship);
+      const anchor = wing && wing !== activeWing && ship === wing.lead ? wing : null;
+      // Distressed followers (and a stranded lead when flying a member)
+      // still get an individual marker, including across system boundaries.
+      if (wing && !anchor && !ship.stranded) continue;
       const sx = ship.x - state.camera.x + W * 0.5;
       const sy = ship.y - state.camera.y + H * 0.5;
       if (sx >= 0 && sx <= W && sy >= 0 && sy <= H) continue;
@@ -3180,10 +3790,10 @@
       let marker = beaconMembership.get(ship);
       const status = shipBeaconState(ship);
       // Parked ships keep their coordinates. Invalidate when a new system appears.
-      if (!marker || marker.x !== ship.x || marker.y !== ship.y ||
+      if (!marker || marker.anchor !== anchor || marker.x !== ship.x || marker.y !== ship.y ||
           marker.systemCount !== state.systems.size || marker.status !== status) {
         marker = {
-          ship, x: ship.x, y: ship.y, status, system: systemAt(state, ship),
+          ship, anchor, x: ship.x, y: ship.y, status, system: systemAt(state, ship),
           systemCount: state.systems.size
         };
         beaconMembership.set(ship, marker);
@@ -3212,6 +3822,12 @@
     const cells = new Map();
     const clusters = [];
     for (const marker of candidates) {
+      // A named wing is already grouped. Keep its bearing on its lead and
+      // keep independent distress counts separate from the roster count.
+      if (marker.anchor) {
+        clusters.push({ x: marker.x, y: marker.y, members: [marker], status: marker.status });
+        continue;
+      }
       const col = Math.floor(marker.x / SHIP_BEACON_RELEASE_RADIUS);
       const row = Math.floor(marker.y / SHIP_BEACON_RELEASE_RADIUS);
       let cluster;
@@ -3250,6 +3866,12 @@
       beaconCandidates = candidates;
     }
     for (const cluster of shipBeaconClusters) {
+      const anchor = cluster.members[0].anchor;
+      if (anchor) {
+        const color = cluster.status === 'stranded' ? SHIP_BEACON_STYLES.stranded : '#b2b8f5';
+        queueBubble(cluster, '×' + anchor.ships.length, color, 1, SHIP_BEACON_GLYPHS.wing, anchor.record);
+        continue;
+      }
       const count = cluster.members.length;
       const glyph = cluster.status !== 'healthy' ? cluster.status :
         count > 1 ? 'group' : cluster.members[0].ship.type;
@@ -3856,6 +4478,14 @@
     syncSoundButton();
     bindMenu();
     bindSaves();
+    el('btnJoinWing').addEventListener('click', chooseWing);
+    el('closeShipMenu').addEventListener('click', closeShipMenu);
+    shipMenu.addEventListener('cancel', e => { e.preventDefault(); closeShipMenu(); });
+    shipMenu.addEventListener('click', e => {
+      if (e.target !== shipMenu) return;
+      const r = shipMenu.getBoundingClientRect();
+      if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) closeShipMenu();
+    });
     el('actCard').addEventListener('animationend', () => { el('actCard').hidden = true; });
     bindStatusPanel();
     el('btnLandIcon').innerHTML = ICONS.land('#1e2235');
@@ -3873,7 +4503,17 @@
     });
 
     const keyMap = { ArrowUp: 'up', KeyW: 'up', ArrowDown: 'down', KeyS: 'down', ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right' };
-    window.addEventListener('keydown', e => { if (keyMap[e.code] && !menuOpen && !e.repeat) { state.keys[keyMap[e.code]] = true; e.preventDefault(); } });
+    window.addEventListener('keydown', e => {
+      if (shipMenu.open && e.key === 'Escape') {
+        e.preventDefault();
+        closeShipMenu();
+        return;
+      }
+      if (keyMap[e.code] && !menuOpen && !shipMenu.open && !e.repeat && e.target.tagName !== 'INPUT') {
+        state.keys[keyMap[e.code]] = true;
+        e.preventDefault();
+      }
+    });
     window.addEventListener('keyup', e => { if (keyMap[e.code]) state.keys[keyMap[e.code]] = false; });
 
     bindJoystick();
@@ -4008,7 +4648,7 @@
   function loop(now) {
     const dt = Math.min(0.05, Math.max(0.001, (now - lastTime) / 1000));
     lastTime = now;
-    if (!menuOpen && !document.hidden) update(dt);
+    if (!menuOpen && !shipMenu.open && !document.hidden) update(dt);
     updateDecorations(dt);
     if (state.view === 'map') renderMap(); else renderSurface();
     requestAnimationFrame(loop);
