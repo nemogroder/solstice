@@ -215,7 +215,7 @@
     justify-self: center;
     justify-content: center;
   }
-  #fleetBar { grid-area: fleet; min-width: 0; }
+  #fleetPanel { grid-area: fleet; min-width: 0; display: flex; }
   .active-ship-card {
     padding: 8px 14px;
     border-radius: 999px;
@@ -317,12 +317,31 @@
   }
   .surface-actions .pill-btn > span { min-width: 0; }
 
+  .fleet-tools {
+    display: flex; align-items: center; gap: 5px; padding: 4px;
+    border-right: 1px solid var(--border-soft);
+  }
+  .fleet-tools button {
+    display: flex; align-items: center; justify-content: center; gap: 5px;
+    min-width: 44px; min-height: 44px; padding: 0 8px; border-radius: 12px;
+    font-family: inherit; color: var(--cream); background: transparent;
+    border: 1px solid transparent; cursor: pointer; touch-action: manipulation;
+  }
+  #fleetToggle {
+    flex-direction: column; padding: 0; gap: 2px; font-size: 11px; font-weight: 700;
+    color: var(--periwinkle); background: rgba(178, 184, 245, .12);
+  }
+  #fleetToggle svg { width: 18px; height: 16px; }
+  .fleet-tools [aria-pressed] { display: none; }
   .fleet-bar {
     display: flex;
     align-items: center;
     gap: 8px;
     padding: 8px;
     overflow-x: auto;
+    overscroll-behavior: contain;
+    touch-action: pan-x;
+    min-width: 0;
     max-width: 100%;
     flex: 1;
     scrollbar-width: none;
@@ -337,20 +356,111 @@
     box-shadow: 0 0 0 3px rgba(178, 184, 245, .24);
   }
   .ship-folder .ship-chip-sub { color: #ced2fd; }
-  .ship-folder:has(.folder-toggle) .ship-chip:first-child { scroll-margin-right: 56px; }
-  .folder-toggle {
-    display: flex; align-items: center; justify-content: center; gap: 7px;
-    min-width: 44px; padding: 0 8px; border: 0; border-radius: 12px;
-    background: transparent; color: var(--cream); font-weight: 700; cursor: pointer;
-    touch-action: manipulation;
+  .wing-folder:has(.folder-toggle) .ship-chip:first-child { scroll-margin-right: 56px; }
+  .wing-folder .folder-name { display: none; }
+  .folder-header {
+    display: grid; align-items: center; align-content: center; gap: 2px 6px;
+    grid-template-columns: 1fr auto;
+    min-width: 44px; min-height: 44px; padding: 3px 8px; border: 0; border-radius: 12px;
+    font-size: 12px; font-weight: 700; color: var(--cream); text-align: center;
   }
+  .wing-folder .folder-header:not(button) { grid-template-columns: 1fr; min-width: 28px; }
+  .location-folder .folder-header {
+    width: 144px; text-align: left; grid-template-columns: minmax(0, 1fr) auto;
+    background: rgba(24, 29, 46, .7);
+  }
+  .location-folder .folder-name { grid-area: 1 / 1 / 2 / -1; padding-right: 15px; }
+  .folder-name, .folder-active {
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0;
+  }
+  .folder-name .svg-ico { margin-right: 5px; }
+  .location-folder .folder-count { font-size: 11px; color: var(--text-muted); }
+  .folder-alerts { grid-column: 1 / -1; font-size: 10px; white-space: nowrap; }
+  .folder-alerts span { display: block; }
+  .folder-alerts:empty, [aria-expanded="true"] .folder-active { display: none; }
+  .folder-active { color: var(--butter); font-size: 10px; grid-area: 2 / 1 / 3 / -1; }
+  [aria-expanded="false"]:has(.folder-active) { box-shadow: inset 0 0 0 1px var(--butter); }
+  [aria-expanded="false"]:has(.folder-active) .folder-count { grid-area: 3 / 1; }
+  [aria-expanded="false"]:has(.folder-active) .folder-alerts { grid-area: 3 / 2; }
+  .folder-toggle { background: transparent; cursor: pointer; touch-action: manipulation; }
   .folder-toggle:hover { background: rgba(178, 184, 245, .18); }
   .folder-toggle::after {
+    grid-column: 2; grid-row: 1; margin-right: 3px;
     content: ''; width: 7px; height: 7px; border: solid currentColor;
     border-width: 2px 2px 0 0; transform: rotate(45deg);
   }
   .folder-toggle[aria-expanded="true"]::after { transform: rotate(-135deg); }
-  .folder-toggle:disabled { opacity: .55; cursor: default; }
+  .folder-toggle:disabled { cursor: default; }
+  .folder-toggle:disabled::after { opacity: .4; }
+
+  /* The same scroll container and cards become a vertical grid. Leave a
+     strip of the map above the panel even on short landscape screens. */
+  .fleet-open .lower-stack {
+    display: block; height: min(72%, calc(100% - min(140px, 37dvh)));
+  }
+  .fleet-open .lower-stack > :not(#fleetPanel), .fleet-open .prompt-wrap { display: none !important; }
+  .fleet-open #fleetPanel { flex-direction: column; height: 100%; background: var(--bg-card-solid); }
+  .fleet-open .fleet-tools { padding: 6px 8px; border: 0; border-bottom: 1px solid var(--border-soft); }
+  .fleet-open #fleetToggle { flex-direction: row; padding: 0 8px; margin-right: auto; font-size: 14px; }
+  .fleet-open #fleetToggle svg { transform: rotate(180deg); }
+  .fleet-open .fleet-tools [aria-pressed] {
+    display: flex; font-weight: 600; font-size: 12px; border-color: var(--border-soft);
+    color: var(--text-muted);
+  }
+  .fleet-tools [aria-pressed]::before {
+    content: ''; width: 12px; height: 12px; border: 1px solid currentColor; border-radius: 50%;
+  }
+  .fleet-open .fleet-tools [aria-pressed="true"] {
+    color: var(--mint); background: rgba(158, 224, 201, .09); border-color: rgba(158, 224, 201, .35);
+  }
+  .fleet-tools [aria-pressed="true"]::before { background: currentColor; box-shadow: inset 0 0 0 2px #293447; }
+  .fleet-open .fleet-bar, .fleet-open .ship-folder {
+    display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 132px), 1fr));
+    gap: 8px; align-content: start; align-items: stretch;
+  }
+  .fleet-open .fleet-bar {
+    overflow: hidden auto; min-height: 0; padding: 10px; touch-action: pan-y; scrollbar-width: thin;
+  }
+  .fleet-open .fleet-bar::-webkit-scrollbar { display: block; width: 5px; }
+  .fleet-open .fleet-bar::-webkit-scrollbar-thumb { background: var(--border-soft); border-radius: 6px; }
+  .fleet-open .ship-folder {
+    grid-column: 1 / -1; padding: 0 6px 6px; background: rgba(178, 184, 245, .08);
+    box-shadow: inset 0 0 0 1px var(--border-soft); gap: 6px;
+  }
+  .fleet-open .location-folder:has([aria-expanded="false"]) { padding-bottom: 0; }
+  .fleet-open .ship-folder .folder-header {
+    grid-column: 1 / -1; grid-row: 1; width: auto; padding: 4px 6px;
+    display: flex; gap: 8px; text-align: left; min-width: 0; background: transparent;
+  }
+  .fleet-open .folder-toggle:enabled:hover { background: rgba(178, 184, 245, .12); }
+  .fleet-open .folder-name {
+    display: block; font-size: 13px; color: var(--periwinkle); white-space: normal; overflow-wrap: anywhere;
+  }
+  .fleet-open .location-folder .folder-name { color: var(--cream); padding-right: 0; }
+  .fleet-open .wing-folder .folder-name::before { content: 'Wing · '; }
+  .fleet-open .folder-count { margin-left: auto; white-space: nowrap; }
+  .fleet-open .folder-alerts { flex: none; }
+  .fleet-open .folder-toggle::after { flex: none; transform: rotate(135deg); margin: 0 3px 4px; }
+  .fleet-open .folder-toggle[aria-expanded="true"]::after { transform: rotate(-45deg); margin: 4px 3px 0; }
+  .fleet-open .ship-chip { min-width: 0; max-width: none; min-height: 58px; scroll-margin: 4px; }
+  .fleet-open .ship-chip-top { flex-wrap: wrap; row-gap: 2px; }
+  .fleet-open .ship-chip-top > span:first-child { max-width: 100%; }
+  .fleet-open .ship-chip .ship-name { white-space: normal; overflow-wrap: anywhere; }
+  .fleet-open .independent-title {
+    grid-column: 1 / -1; color: var(--text-muted); font-size: 13px;
+    font-weight: 600; padding: 7px 4px 2px;
+  }
+  @media (max-width: 360px), (max-height: 360px) {
+    .fleet-open .fleet-tools { padding: 4px; gap: 3px; }
+    .fleet-open .fleet-tools button, .fleet-open #fleetToggle { padding-inline: 5px; }
+    .fleet-open .fleet-bar { padding: 6px; }
+  }
+  @media (max-width: 374px) {
+    .hud-layer:not(.fleet-open) .location-folder .folder-header[aria-expanded="true"] {
+      width: max(104px, 100vw - 228px); padding-inline: 5px;
+    }
+    .hud-layer:not(.fleet-open) .location-folder .ship-chip { min-width: 120px; }
+  }
   .ship-chip .ship-name, .ship-chip-top > span:first-child {
     min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
   }
@@ -903,7 +1013,19 @@
       <span class="cargo-strip" id="mapCargoStrip"></span>
     </div>
 
-    <div class="fleet-bar glass pointer-auto" id="fleetBar"></div>
+    <section class="glass pointer-auto" id="fleetPanel" aria-label="Fleet">
+      <div class="fleet-tools">
+        <button id="fleetToggle" aria-expanded="false" aria-controls="fleetBar" aria-label="Expand fleet">
+          <svg viewBox="0 0 20 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M4 8l6-5 6 5M4 14l6-5 6 5"/>
+          </svg>
+          Fleet
+        </button>
+        <button id="shipBeacons" aria-pressed="true">Ship Beacons</button>
+        <button id="navAlerts" aria-pressed="true">Alerts</button>
+      </div>
+      <div class="fleet-bar" id="fleetBar"></div>
+    </section>
   </div>
 </div>
 
@@ -1206,6 +1328,8 @@
     ships: [],
     wings: [],
     wingCounter: 0,
+    shipBeacons: true,
+    navAlerts: true,
     activeShipId: null,
     planets: [],
     stations: [],
@@ -1561,7 +1685,6 @@
   // Only the ordered IDs are saved. The first ship always leads. Rebuild the
   // lookup and flight slots on roster changes, never during ordinary steering.
   const wingByShip = new Map();
-  const expandedWings = new Set();
   let wings = [];
   let boundaryWarning = null;
 
@@ -1634,7 +1757,7 @@
   }
 
   function disbandWing(wing) {
-    expandedWings.delete(wing.record.id);
+    expandedFolders.delete(wing.record.id);
     state.wings = state.wings.filter(record => record !== wing.record);
     wingChanged();
   }
@@ -1729,6 +1852,7 @@
     nodes: [{ angle: number, available: flag, regrowTimer: number, size: amount, pulse: number }]
   };
   const gameFields = {
+    shipBeacons: flag, navAlerts: flag,
     act: v => count(v) && Object.hasOwn(ACTS, v), announcedThrough: count,
     earthGems: count, activeShipId: label, shipCounter: count, stationCounter: count,
     view: label, camera: { x: number, y: number }, outerGlow: amount,
@@ -1851,6 +1975,8 @@
     // below. Older saves and inconsistent Act data inherit completed milestones.
     const game = save.game;
     checkSave(game && typeof game === 'object' && !Array.isArray(game));
+    if (game.shipBeacons === undefined) game.shipBeacons = true;
+    if (game.navAlerts === undefined) game.navAlerts = true;
     const reached = count(game.systemsDiscovered) && game.systemsDiscovered > 0 ? 2 : 1;
     if (game.act !== reached || !count(game.announcedThrough) ||
         game.announcedThrough < 1 || game.announcedThrough > reached) {
@@ -1932,7 +2058,11 @@
 
   function restoreGame(game) {
     Object.assign(state, game);
-    expandedWings.clear();
+    setFleetOpen(false);
+    fleetBar.scrollLeft = 0;
+    overviewScroll = null;
+    syncBeaconControls();
+    expandedFolders.clear();
     indexWings();
     for (const ship of wingByShip.keys()) parkedShips.add(ship);
     actDelay = 0;
@@ -2116,14 +2246,75 @@
   }
 
   const shipMenu = el('shipMenu');
+  const fleetBar = el('fleetBar');
+  const fleetPanel = el('fleetPanel');
+  const fleetToggle = el('fleetToggle');
+  let fleetOpen = false, rowScroll = 0, overviewScroll = null;
+  let lastActiveShip, lastActiveFolder;
+  let fleetRow = [];
+  const expandedFolders = new Set();
   const chipFuels = new Map();
+  const wingAlerts = new Map();
+  const LOW_FUEL_PCT = 30;
+
+  function syncBeaconControls() {
+    for (const key of ['shipBeacons', 'navAlerts']) {
+      el(key).setAttribute('aria-pressed', String(state[key]));
+    }
+  }
+
+  function setFleetOpen(open) {
+    if (open === fleetOpen) return;
+    clearFlightInput();
+    closeStatusPanel();
+    if (open) rowScroll = fleetBar.scrollLeft;
+    else overviewScroll = fleetBar.scrollTop;
+    fleetOpen = open;
+    fleetPanel.closest('.hud-layer').classList.toggle('fleet-open', open);
+    fleetToggle.setAttribute('aria-expanded', String(open));
+    fleetToggle.setAttribute('aria-label', open ? 'Collapse fleet' : 'Expand fleet');
+    arrangeFleet();
+    if (open && overviewScroll !== null) fleetBar.scrollTop = overviewScroll;
+    else {
+      if (!open) fleetBar.scrollLeft = rowScroll;
+      revealActiveShip();
+    }
+    measureNavigationHud();
+  }
 
   function fuelFraction(ship) {
     return ship.fuel / SHIP_TYPES[ship.type].maxFuel;
   }
 
   function fuelColor(pct, normal) {
-    return pct <= 15 ? 'var(--beacon)' : pct <= 30 ? 'var(--amber)' : normal;
+    return pct <= 15 ? 'var(--beacon)' : pct <= LOW_FUEL_PCT ? 'var(--amber)' : normal;
+  }
+
+  // Share the wing minimum with the HUD. Empty tanks at a port need fuel,
+  // but only ships in space can be stranded.
+  function folderStatus(ships) {
+    let minimum = 1, low = 0, stranded = 0;
+    for (const ship of ships) {
+      const fraction = fuelFraction(ship);
+      minimum = Math.min(minimum, fraction);
+      if (!ship.landedOn && ship.stranded) stranded++;
+      else if (fraction * 100 <= LOW_FUEL_PCT) low++;
+    }
+    return { minimum, low, stranded };
+  }
+
+  function updateFolderAlerts(alerts, { low, stranded }) {
+    if (alerts.low === low && alerts.stranded === stranded) return;
+    alerts.low = low;
+    alerts.stranded = stranded;
+    alerts.element.replaceChildren();
+    for (const [total, label, color] of [[stranded, 'stranded', 'var(--beacon)'], [low, 'low fuel', 'var(--amber)']]) {
+      if (!total) continue;
+      const badge = document.createElement('span');
+      badge.style.color = color;
+      badge.textContent = total + ' ' + label;
+      alerts.element.append(badge);
+    }
   }
 
   function updateChipFuel(ship) {
@@ -2140,6 +2331,7 @@
     clearFlightInput();
     const previous = getActiveShip();
     if (ship === previous) return openShipMenu(ship);
+    setFleetOpen(false);
     const wing = wingByShip.get(previous);
     if (wing) {
       for (const s of wing.ships) parkedShips.add(s);
@@ -2156,7 +2348,8 @@
     const def = SHIP_TYPES[ship.type];
     const active = ship.id === state.activeShipId;
     const chip = document.createElement('button');
-    chip.className = 'ship-chip' + (active ? ' active' : '') + (ship.stranded ? ' stranded' : '');
+    const stranded = !ship.landedOn && ship.stranded;
+    chip.className = 'ship-chip' + (active ? ' active' : '') + (stranded ? ' stranded' : '');
     chip.dataset.ship = ship.id;
     chip.setAttribute('aria-pressed', String(active));
     if (active) chip.setAttribute('aria-haspopup', 'dialog');
@@ -2169,7 +2362,8 @@
     chip.querySelector('.ship-name').textContent = ship.name;
     let status = ship.landedOn ? 'At ' + getBody(ship.landedOn).name : 'In space';
     if (wing) status = (wing.lead === ship ? 'Lead · ' : '') + wing.record.name;
-    if (ship.stranded) status = wing ? 'No fuel · ' + status : 'Waiting (no fuel)';
+    if (stranded) status = wing ? 'No fuel · ' + status : 'Waiting (no fuel)';
+    else if (!ship.fuel) status = 'No fuel · ' + status;
     chip.querySelector('.ship-chip-sub').textContent = status;
     chip.title = ship.name + ' · ' + status + (active ? ' · Ship menu' : '');
     chipFuels.set(ship, { bar: chip.querySelector('.mini-fuel > div') });
@@ -2178,58 +2372,130 @@
     return chip;
   }
 
-  function shipFolder(wing) {
-    const { record, ships, lead } = wing;
-    const folder = document.createElement('div');
-    folder.className = 'ship-folder';
-    folder.setAttribute('role', 'group');
-    folder.setAttribute('aria-label', record.name);
-    folder.append(shipCard(lead, wing));
-    if (ships.length === 1) return folder;
+  // Keep the first-built ship as the folder's anchor in the row. A wing's
+  // own roster determines its internal order, even after a lead transfer.
+  function fleetEntries() {
+    const entries = [];
+    const folders = new Map();
+    for (const ship of state.ships) {
+      const wing = wingByShip.get(ship);
+      const id = wing?.record.id ?? ship.landedOn;
+      if (!id) {
+        entries.push({ ship });
+        continue;
+      }
+      if (!folders.has(id)) {
+        const body = wing ? null : getBody(id);
+        const group = { id, wing, body, ships: wing ? wing.ships : [] };
+        folders.set(id, group);
+        entries.push(group);
+      }
+      if (!wing) folders.get(id).ships.push(ship);
+    }
+    return entries;
+  }
 
-    const activeMember = lead.id !== state.activeShipId && record.shipIds.includes(state.activeShipId);
-    if (activeMember) expandedWings.add(record.id);
-    const open = expandedWings.has(record.id);
-    const toggle = document.createElement('button');
-    toggle.className = 'folder-toggle';
-    toggle.textContent = ships.length;
-    toggle.disabled = activeMember;
-    toggle.title = activeMember ? 'Select the lead ship to collapse' : (open ? 'Collapse ' : 'Expand ') + record.name;
-    toggle.setAttribute('aria-label', toggle.title + ' · ' + ships.length + ' ships');
-    toggle.setAttribute('aria-expanded', String(open));
-    toggle.addEventListener('click', () => {
-      AudioFX.click();
+  function shipFolder({ id, wing, body, ships }) {
+    const name = wing ? wing.record.name : body.name;
+    const active = ships.find(ship => ship.id === state.activeShipId);
+    const activeMember = wing && active && active !== wing.lead;
+    const folder = document.createElement('div');
+    folder.className = 'ship-folder ' + (wing ? 'wing-folder' : 'location-folder');
+    folder.dataset.folder = id;
+    folder.setAttribute('role', 'group');
+    folder.setAttribute('aria-label', name);
+    if (wing) folder.append(shipCard(wing.lead, wing));
+
+    const solo = wing && ships.length === 1;
+    const header = document.createElement(solo ? 'div' : 'button');
+    header.className = 'folder-header' + (solo ? '' : ' folder-toggle');
+    header.innerHTML = '<span class="folder-name"></span><span class="folder-count"></span>' +
+      '<span class="folder-alerts"></span>';
+    const title = header.querySelector('.folder-name');
+    title.textContent = name;
+    if (body) {
+      title.insertAdjacentHTML('afterbegin', body.isStation ? ICONS.station(body.color) :
+        '<svg class="svg-ico" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6" fill="' +
+        body.color + '"/><path d="M4 7Q5 4 8 4" stroke="white" stroke-opacity=".6" fill="none"/></svg>');
+    }
+    header.querySelector('.folder-count').textContent = ships.length + (wing ? '' : body.isStation ? ' docked' : ' landed');
+    const alerts = { element: header.querySelector('.folder-alerts') };
+    if (wing) wingAlerts.set(wing, alerts);
+    updateFolderAlerts(alerts, folderStatus(ships));
+    folder.append(header);
+    if (solo) return folder;
+
+    // Keep the lead visible. A location can be deliberately folded around
+    // the active ship, so identify it on the closed header as well.
+    if (activeMember) {
+      header.disabled = true;
+      expandedFolders.add(id);
+    }
+    if (body && active) {
+      const current = document.createElement('span');
+      current.className = 'folder-active';
+      current.textContent = active.name;
+      header.append(current);
+    }
+    function setOpen(open) {
+      header.setAttribute('aria-expanded', String(open));
+      header.title = activeMember ? 'Select the lead ship to collapse' : (open ? 'Collapse ' : 'Expand ') + name;
       if (open) {
-        expandedWings.delete(record.id);
-        for (const ship of ships) chipFuels.delete(ship);
-      } else expandedWings.add(record.id);
-      const next = shipFolder(wing);
-      folder.replaceWith(next);
-      next.querySelector('.folder-toggle').focus({ preventScroll: true });
+        expandedFolders.add(id);
+        for (const ship of ships) if (ship !== wing?.lead) folder.append(shipCard(ship, wing));
+      } else {
+        expandedFolders.delete(id);
+        while (header.nextElementSibling) header.nextElementSibling.remove();
+        for (const ship of ships) if (ship !== wing?.lead) chipFuels.delete(ship);
+      }
+    }
+    header.addEventListener('click', () => {
+      AudioFX.click();
+      setOpen(!expandedFolders.has(id));
     });
-    folder.append(toggle);
-    if (open) for (const ship of ships) if (ship !== lead) folder.append(shipCard(ship, wing));
+    setOpen(expandedFolders.has(id));
     return folder;
   }
 
-  function renderFleetBar() {
-    const bar = el('fleetBar');
-    const scroll = bar.scrollLeft;
-    const fragment = document.createDocumentFragment();
-    chipFuels.clear();
-    // Anchor a folder at its earliest built ship, even after a lead change.
-    const shown = new Set();
-    for (const ship of state.ships) {
-      const wing = wingByShip.get(ship);
-      if (!wing) fragment.append(shipCard(ship));
-      else if (!shown.has(wing)) {
-        shown.add(wing);
-        fragment.append(shipFolder(wing));
-      }
+  function revealActiveShip() {
+    fleetBar.querySelector('.ship-chip.active, .folder-toggle[aria-expanded="false"]:has(.folder-active)')
+      ?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  }
+
+  // Move the existing nodes so keyboard order follows the grid as well.
+  function arrangeFleet() {
+    if (!fleetOpen) return fleetBar.replaceChildren(...fleetRow);
+    const folders = [], independent = [];
+    for (const node of fleetRow) (node.dataset.ship ? independent : folders).push(node);
+    if (independent.length) {
+      const title = document.createElement('div');
+      title.className = 'independent-title';
+      title.textContent = 'Independent · ' + independent.length;
+      folders.push(title);
     }
-    bar.replaceChildren(fragment);
-    bar.scrollLeft = scroll;
-    bar.querySelector('.active')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    fleetBar.replaceChildren(...folders, ...independent);
+  }
+
+  function renderFleetBar() {
+    const { scrollLeft, scrollTop } = fleetBar;
+    const active = getActiveShip();
+    // A roster change replaces the indexed wing, even if its ID stays the
+    // same (for example, promotion moves the active card to the front).
+    const folder = wingByShip.get(active) ?? active.landedOn;
+    const moved = active !== lastActiveShip || folder !== lastActiveFolder;
+    if (moved) {
+      if (active.landedOn) expandedFolders.add(active.landedOn);
+      overviewScroll = null;
+      lastActiveShip = active;
+      lastActiveFolder = folder;
+    }
+    chipFuels.clear();
+    wingAlerts.clear();
+    fleetRow = fleetEntries().map(entry => entry.ship ? shipCard(entry.ship) : shipFolder(entry));
+    arrangeFleet();
+    fleetBar.scrollLeft = scrollLeft;
+    fleetBar.scrollTop = scrollTop;
+    if (moved || !fleetOpen) revealActiveShip();
   }
 
   function showShipMenu(title, detail) {
@@ -2286,6 +2552,7 @@
     if (!wing) {
       showShipMenu(ship.name, ship.landedOn ? 'Launch or undock to create a wing.' : SHIP_TYPES[ship.type].label + ' · In space');
       shipAction('Assign as Lead Ship', () => nameWing(ship)).disabled = !!ship.landedOn;
+      if (fleetOpen && wings.some(w => canJoinWing(ship, w))) shipAction('Join Wing', chooseWing);
     } else if (wing.lead === ship) {
       showShipMenu(wing.record.name, 'Lead ship · ' + ship.name);
       shipAction('Rename Wing', () => nameWing(ship, wing));
@@ -2466,7 +2733,6 @@
 
   function syncUI() {
     updateTopStats();
-    renderFleetBar();
     renderSurfaceActions();
     updatePrompt();
 
@@ -2476,6 +2742,7 @@
     document.querySelector('.hud-top').classList.toggle('in-flight', isMap);
     el('mapShipInfo').style.display = isMap ? 'flex' : 'none';
     el('mapContextButtons').style.display = isMap ? 'flex' : 'none';
+    renderFleetBar();
     if (isMap) updateMapHUD(getActiveShip());
     else {
       el('btnLand').style.display = 'none';
@@ -3023,7 +3290,11 @@
     const wing = wingByShip.get(ship);
     const leading = wing?.lead === ship;
     let fraction = fuelFraction(ship);
-    if (leading) for (const member of wing.ships) fraction = Math.min(fraction, fuelFraction(member));
+    if (wing) {
+      const status = folderStatus(wing.ships);
+      if (leading) fraction = status.minimum;
+      updateFolderAlerts(wingAlerts.get(wing), status);
+    }
     const fuelPct = Math.round(fraction * 100);
     setHudText('mapShipName', ship.name);
     setHudText('mapShipType', def.label);
@@ -3576,7 +3847,7 @@
     }
 
     ctx.save();
-    ctx.translate(W * 0.5 - state.camera.x, H * 0.5 - state.camera.y);
+    ctx.translate(W * 0.5 - state.camera.x, mapCenterY() - state.camera.y);
 
     // Space stations
     for (let i = 0; i < state.stations.length; i++) {
@@ -3602,13 +3873,14 @@
     for (let i = 0; i < state.planets.length; i++) {
       const p = state.planets[i];
       ctx.save();
-      ctx.strokeStyle = p.needsSupply ? 'rgba(245, 185, 113, 0.55)' : 'rgba(247, 234, 217, 0.22)';
+      const supplyAlert = state.navAlerts && p.needsSupply;
+      ctx.strokeStyle = supplyAlert ? 'rgba(245, 185, 113, 0.55)' : 'rgba(247, 234, 217, 0.22)';
       ctx.setLineDash([6, 8]);
-      ctx.lineWidth = p.needsSupply ? 2.2 : 1.5;
+      ctx.lineWidth = supplyAlert ? 2.2 : 1.5;
       ctx.beginPath(); ctx.arc(p.x, p.y, p.ringRadius, 0, Math.PI * 2); ctx.stroke();
       ctx.restore();
 
-      if (p.needsSupply) {
+      if (supplyAlert) {
         const pulse = (Math.sin(visualTime * 3.2) + 1) * 0.5;
         ctx.strokeStyle = 'rgba(245, 185, 113, ' + (0.25 + pulse * 0.5).toFixed(3) + ')';
         ctx.lineWidth = 3;
@@ -3667,7 +3939,7 @@
         ctx.beginPath(); ctx.arc(s.x, s.y, TANKER_REFUEL_RADIUS, 0, Math.PI * 2); ctx.stroke();
         ctx.restore();
       }
-      if (s.stranded) {
+      if (state.navAlerts && s.stranded) {
         const pulse = (Math.sin(visualTime * 4) + 1) * 0.5;
         ctx.strokeStyle = 'rgba(243, 166, 176, ' + (0.25 + pulse * 0.55).toFixed(3) + ')';
         ctx.lineWidth = 2.5;
@@ -3691,6 +3963,7 @@
   // Ordered by severity. Future alerts can outrank supplies without changing labels.
   const NAV_COLORS = ['rgba(247, 234, 217, 0.68)', '#f5b971'];
   function systemAlert(system) {
+    if (!state.navAlerts) return 0;
     let severity = 0;
     for (const body of system.assets) {
       if (body.needsSupply) severity = Math.max(severity, 1);
@@ -3704,19 +3977,26 @@
   const navigationBubbles = [];
   let previousBubblePositions = new Map();
   // Cargo can wrap onto a second line. Measure only when the layout changes.
-  let navigationHudTop = Infinity;
+  let navigationHudTop = Infinity, navigationTop = 82;
   const shipInfo = el('mapShipInfo');
-  const fleetBar = el('fleetBar');
-  const navigationLayout = new ResizeObserver(() => {
+  const topBar = document.querySelector('.top-bar');
+  function measureNavigationHud() {
+    navigationTop = fleetOpen ? topBar.getBoundingClientRect().bottom + BUBBLE_RADIUS + 5 : 82;
     navigationHudTop = Infinity;
-    for (const element of [shipInfo, fleetBar]) {
+    for (const element of [shipInfo, fleetPanel]) {
       const rect = element.getBoundingClientRect();
       if (rect.height > 0) navigationHudTop = Math.min(navigationHudTop, rect.top);
     }
-  });
+  }
+  // Center the map in the exposed strip without moving the saved camera.
+  function mapCenterY() {
+    return fleetOpen ? (navigationTop + navigationHudTop - BUBBLE_RADIUS - 5) / 2 : H * 0.5;
+  }
+  const navigationLayout = new ResizeObserver(measureNavigationHud);
+  navigationLayout.observe(topBar);
   navigationLayout.observe(shipInfo);
   navigationLayout.observe(canvas);
-  navigationLayout.observe(fleetBar);
+  navigationLayout.observe(fleetPanel);
   navigationLayout.observe(shipInfo.closest('.lower-stack'));
 
   function drawNavigation(ship) {
@@ -3783,12 +4063,19 @@
       // Distressed followers (and a stranded lead when flying a member)
       // still get an individual marker, including across system boundaries.
       if (wing && !anchor && !ship.stranded) continue;
+      // Filter before proximity grouping. Only a wing anchor can fall back
+      // to ordinary navigation when its distress presentation is disabled.
+      let status = shipBeaconState(ship);
+      if (status !== 'healthy' && !state.navAlerts) {
+        if (!anchor) continue;
+        status = 'healthy';
+      }
+      if (status === 'healthy' && !state.shipBeacons) continue;
       const sx = ship.x - state.camera.x + W * 0.5;
-      const sy = ship.y - state.camera.y + H * 0.5;
-      if (sx >= 0 && sx <= W && sy >= 0 && sy <= H) continue;
+      const sy = ship.y - state.camera.y + mapCenterY();
+      if (sx >= 0 && sx <= W && sy >= 0 && sy <= (fleetOpen ? navigationHudTop : H)) continue;
 
       let marker = beaconMembership.get(ship);
-      const status = shipBeaconState(ship);
       // Parked ships keep their coordinates. Invalidate when a new system appears.
       if (!marker || marker.anchor !== anchor || marker.x !== ship.x || marker.y !== ship.y ||
           marker.systemCount !== state.systems.size || marker.status !== status) {
@@ -3882,22 +4169,23 @@
 
   function drawBodyBubble(body, opacity) {
     const label = body.isEarth ? 'E' : body.isStation ? 'S' : body.discovered ? '' : '?';
-    const color = body.isStation ? '#89d2d8' : body.needsSupply ? NAV_COLORS[1] :
+    const color = body.isStation ? '#89d2d8' : state.navAlerts && body.needsSupply ? NAV_COLORS[1] :
       body.discovered ? body.color : NAV_COLORS[0];
     queueBubble(body, label, color, opacity);
   }
 
   function queueBubble(target, label, color, opacity, glyph, key = target) {
     const dx = target.x - state.camera.x, dy = target.y - state.camera.y;
-    const sx = dx + W * 0.5, sy = dy + H * 0.5;
-    if (!glyph && sx >= 24 && sx <= W - 24 && sy >= 76 && sy <= H - 110) return;
+    const sx = dx + W * 0.5, sy = dy + mapCenterY();
+    if (!glyph && sx >= 24 && sx <= W - 24 && sy >= (fleetOpen ? navigationTop : 76) &&
+        sy <= (fleetOpen ? navigationHudTop - 16 : H - 110)) return;
     navigationBubbles.push({ dx, dy, label, color, opacity, glyph, key });
   }
 
   function navigationBounds() {
     const left = Math.min(42, W / 4);
     const bottom = Math.min(H - 24, navigationHudTop - BUBBLE_RADIUS - 5);
-    const top = Math.min(82, bottom - 1);
+    const top = Math.min(navigationTop, bottom - 1);
     return { left, right: W - left, top, bottom };
   }
 
@@ -3905,7 +4193,7 @@
     const { left, right, top, bottom } = bounds;
     if (bubble.dx === 0 && bubble.dy === 0) return 0;
     const originX = W * 0.5;
-    const originY = Math.min(H * 0.5, (top + bottom) * 0.5 + (bottom - top) * 0.45);
+    const originY = Math.min(mapCenterY(), (top + bottom) * 0.5 + (bottom - top) * 0.45);
     const limitX = bubble.dx ? ((bubble.dx > 0 ? right : left) - originX) / bubble.dx : Infinity;
     const limitY = bubble.dy ? ((bubble.dy > 0 ? bottom : top) - originY) / bubble.dy : Infinity;
     const width = right - left, height = bottom - top;
@@ -4350,7 +4638,7 @@
     });
 
     // Browsers can omit a click for a second finger while the first is steering.
-    for (const button of document.querySelectorAll('#mapContextButtons button, #menuTrigger')) {
+    for (const button of document.querySelectorAll('#mapContextButtons button, #menuTrigger, #fleetToggle')) {
       let tap = null;
       button.addEventListener('touchstart', e => {
         if (stick.pointer === null || menuOpen || tap !== null) return;
@@ -4478,6 +4766,18 @@
     syncSoundButton();
     bindMenu();
     bindSaves();
+    fleetToggle.addEventListener('click', () => {
+      AudioFX.click();
+      setFleetOpen(!fleetOpen);
+    });
+    for (const key of ['shipBeacons', 'navAlerts']) {
+      el(key).addEventListener('click', () => {
+        AudioFX.click();
+        state[key] = !state[key];
+        syncBeaconControls();
+        scheduleAutosave();
+      });
+    }
     el('btnJoinWing').addEventListener('click', chooseWing);
     el('closeShipMenu').addEventListener('click', closeShipMenu);
     shipMenu.addEventListener('cancel', e => { e.preventDefault(); closeShipMenu(); });
@@ -4507,6 +4807,13 @@
       if (shipMenu.open && e.key === 'Escape') {
         e.preventDefault();
         closeShipMenu();
+        return;
+      }
+      if (fleetOpen && !menuOpen && !shipMenu.open) {
+        if (e.key === 'Escape') {
+          setFleetOpen(false);
+          fleetToggle.focus({ preventScroll: true });
+        }
         return;
       }
       if (keyMap[e.code] && !menuOpen && !shipMenu.open && !e.repeat && e.target.tagName !== 'INPUT') {
