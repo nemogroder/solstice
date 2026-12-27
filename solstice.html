@@ -1118,6 +1118,7 @@
   const MAX_STACK = 3;
   const OUTER_RIM_DIST = 3250;
   const NEXT_SYSTEM_STEP = 4200;
+  const TANKER_REFUEL_RADIUS = 128;
   const HOME_PLANETS = ['earth', 'corala', 'mintra', 'solis', 'vesper', 'halcyon'];
   const WORLDS_PER_SYSTEM = 3;
   const devParams = new URLSearchParams(window.location.search);
@@ -2357,7 +2358,7 @@
     for (let i = 0; i < state.ships.length; i++) {
       const s = state.ships[i];
       if (s.id !== ship.id && !s.landedOn && s.type === 'tanker' && s.reserveFuel > 0) {
-        if (Math.hypot(ship.x - s.x, ship.y - s.y) < 128) return s;
+        if (Math.hypot(ship.x - s.x, ship.y - s.y) < TANKER_REFUEL_RADIUS) return s;
       }
     }
     return null;
@@ -3060,7 +3061,7 @@
         ctx.save();
         ctx.strokeStyle = 'rgba(137, 210, 216, 0.36)';
         ctx.setLineDash([4, 6]); ctx.lineWidth = 2;
-        ctx.beginPath(); ctx.arc(s.x, s.y, 128, 0, Math.PI * 2); ctx.stroke();
+        ctx.beginPath(); ctx.arc(s.x, s.y, TANKER_REFUEL_RADIUS, 0, Math.PI * 2); ctx.stroke();
         ctx.restore();
       }
       if (s.stranded) {
@@ -3095,17 +3096,25 @@
   }
 
   let navigationShip, localSystem, transitioningSystem, transitionStart;
-  const bubblePositions = [];
+  const BUBBLE_RADIUS = 11;
+  const BUBBLE_GAP = 32; // Keep circles separate even on opposite sides of a corner.
+  const navigationBubbles = [];
+  let previousBubblePositions = new Map();
   // Cargo can wrap onto a second line. Measure only when the layout changes.
-  let systemBubbleBottom = Infinity;
+  let navigationHudTop = Infinity;
   const shipInfo = el('mapShipInfo');
+  const fleetBar = el('fleetBar');
   const navigationLayout = new ResizeObserver(() => {
-    const top = shipInfo.getBoundingClientRect().top;
-    systemBubbleBottom = top ? top - 16 : Infinity;
+    navigationHudTop = Infinity;
+    for (const element of [shipInfo, fleetBar]) {
+      const rect = element.getBoundingClientRect();
+      if (rect.height > 0) navigationHudTop = Math.min(navigationHudTop, rect.top);
+    }
   });
   navigationLayout.observe(shipInfo);
   navigationLayout.observe(canvas);
-  navigationLayout.observe(el('fleetBar'));
+  navigationLayout.observe(fleetBar);
+  navigationLayout.observe(shipInfo.closest('.lower-stack'));
 
   function drawNavigation(ship) {
     const previous = ship === navigationShip ? localSystem : undefined;
@@ -3117,7 +3126,7 @@
       transitionStart = visualTime;
     }
     const opacity = Math.min(1, 0.55 + (visualTime - transitionStart) * 3);
-    bubblePositions.length = 0;
+    navigationBubbles.length = 0;
     if (localSystem) {
       for (const body of localSystem.assets) {
         drawBodyBubble(body, localSystem === transitioningSystem ? opacity : 1);
@@ -3128,8 +3137,124 @@
     }
     for (const system of state.systems.values()) {
       if (system === localSystem) continue;
-      drawBubble(system, system.charted ? system.label : '?', NAV_COLORS[systemAlert(system)],
-        system === transitioningSystem ? opacity : 1, true);
+      queueBubble(system, system.charted ? system.label : '?', NAV_COLORS[systemAlert(system)],
+        system === transitioningSystem ? opacity : 1);
+    }
+    queueShipBeacons(ship, localSystem);
+    placeNavigationBubbles();
+  }
+
+  const SHIP_BEACON_RADIUS = TANKER_REFUEL_RADIUS;
+  const SHIP_BEACON_RELEASE_RADIUS = SHIP_BEACON_RADIUS + 16;
+  const SHIP_BEACON_STYLES = {
+    healthy: 'rgba(196, 208, 221, 0.82)',
+    stranded: NAV_COLORS[1]
+  };
+  // Simplified nose-up silhouettes of the fleet, sized for the existing bubbles.
+  const SHIP_BEACON_GLYPHS = {
+    scout: new Path2D('M0 -7 5 6 0 3 -5 6Z'),
+    supply: new Path2D('M-3 -6H3L4 -3V5H-4V-3Z M-6 -2H-5V6H-6Z M5 -2H6V6H5Z'),
+    transport: new Path2D('M0 -7Q5 -6 5 1V4L3 6H-3L-5 4V1Q-5 -6 0 -7Z'),
+    tanker: new Path2D('M-1 -7H1V5H-1Z M-3 -4Q-6 -4 -6 -1V3Q-6 6 -3 6Q-2 6 -2 3V-1Q-2 -4 -3 -4Z M3 -4Q6 -4 6 -1V3Q6 6 3 6Q2 6 2 3V-1Q2 -4 3 -4Z'),
+    sail: new Path2D('M0 -7 7 4 2 5 0 2 -2 5 -7 4Z'),
+    group: new Path2D('M-3 -5 0 0 -3 -1 -6 0Z M3 -5 6 0 3 -1 0 0Z'),
+    stranded: new Path2D('M0 -6C-2 -3 -4 0 -4 2A4 4 0 0 0 4 2C4 0 2 -3 0 -6Z')
+  };
+  const beaconMembership = new WeakMap();
+  let beaconCandidates = [];
+  let shipBeaconClusters = [];
+  let previousBeaconGroups = new Map();
+
+  function shipBeaconState(ship) {
+    return ship.fuel === 0 ? 'stranded' : 'healthy';
+  }
+
+  function collectShipBeacons(active, activeSystem) {
+    const candidates = [];
+    for (const ship of state.ships) {
+      if (ship === active || ship.landedOn !== null) continue;
+      const sx = ship.x - state.camera.x + W * 0.5;
+      const sy = ship.y - state.camera.y + H * 0.5;
+      if (sx >= 0 && sx <= W && sy >= 0 && sy <= H) continue;
+
+      let marker = beaconMembership.get(ship);
+      const status = shipBeaconState(ship);
+      // Parked ships keep their coordinates. Invalidate when a new system appears.
+      if (!marker || marker.x !== ship.x || marker.y !== ship.y ||
+          marker.systemCount !== state.systems.size || marker.status !== status) {
+        marker = {
+          ship, x: ship.x, y: ship.y, status, system: systemAt(state, ship),
+          systemCount: state.systems.size
+        };
+        beaconMembership.set(ship, marker);
+      }
+      if (status !== 'healthy' || !marker.system || marker.system === activeSystem) {
+        candidates.push(marker);
+      }
+    }
+    return candidates;
+  }
+
+  function canJoinShipBeacon(cluster, marker) {
+    const leader = cluster.members[0];
+    if (marker.system !== leader.system || marker.status !== leader.status) return false;
+    const previous = previousBeaconGroups.get(marker.ship);
+    // Check every member so a chain of nearby ships cannot span a large area.
+    return cluster.members.every(member => {
+      const limit = previous?.status === marker.status && previous.members[0].system === marker.system &&
+        previous === previousBeaconGroups.get(member.ship)
+        ? SHIP_BEACON_RELEASE_RADIUS : SHIP_BEACON_RADIUS;
+      return (marker.x - member.x) ** 2 + (marker.y - member.y) ** 2 <= limit ** 2;
+    });
+  }
+
+  function clusterShipBeacons(candidates) {
+    const cells = new Map();
+    const clusters = [];
+    for (const marker of candidates) {
+      const col = Math.floor(marker.x / SHIP_BEACON_RELEASE_RADIUS);
+      const row = Math.floor(marker.y / SHIP_BEACON_RELEASE_RADIUS);
+      let cluster;
+      // Every possible cluster leader lies in the current or an adjacent cell.
+      for (let y = row - 1; y <= row + 1 && !cluster; y++) {
+        for (let x = col - 1; x <= col + 1 && !cluster; x++) {
+          cluster = cells.get(x + ',' + y)?.find(group => canJoinShipBeacon(group, marker));
+        }
+      }
+      if (!cluster) {
+        cluster = { x: 0, y: 0, members: [], status: marker.status };
+        clusters.push(cluster);
+        const key = col + ',' + row;
+        if (!cells.has(key)) cells.set(key, []);
+        cells.get(key).push(cluster);
+      }
+      cluster.members.push(marker);
+      cluster.x += marker.x;
+      cluster.y += marker.y;
+    }
+    previousBeaconGroups = new Map();
+    for (const cluster of clusters) {
+      cluster.x /= cluster.members.length;
+      cluster.y /= cluster.members.length;
+      for (const member of cluster.members) previousBeaconGroups.set(member.ship, cluster);
+    }
+    // Give distress markers first choice of space among ship beacons.
+    return clusters.sort((a, b) => Number(a.status === 'healthy') - Number(b.status === 'healthy'));
+  }
+
+  function queueShipBeacons(active, activeSystem) {
+    const candidates = collectShipBeacons(active, activeSystem);
+    if (candidates.length !== beaconCandidates.length ||
+        candidates.some((marker, i) => marker !== beaconCandidates[i])) {
+      shipBeaconClusters = clusterShipBeacons(candidates);
+      beaconCandidates = candidates;
+    }
+    for (const cluster of shipBeaconClusters) {
+      const count = cluster.members.length;
+      const glyph = cluster.status !== 'healthy' ? cluster.status :
+        count > 1 ? 'group' : cluster.members[0].ship.type;
+      queueBubble(cluster, count > 1 ? '×' + count : '', SHIP_BEACON_STYLES[cluster.status],
+        1, SHIP_BEACON_GLYPHS[glyph], cluster.members[0].ship);
     }
   }
 
@@ -3137,46 +3262,120 @@
     const label = body.isEarth ? 'E' : body.isStation ? 'S' : body.discovered ? '' : '?';
     const color = body.isStation ? '#89d2d8' : body.needsSupply ? NAV_COLORS[1] :
       body.discovered ? body.color : NAV_COLORS[0];
-    drawBubble(body, label, color, opacity, false);
+    queueBubble(body, label, color, opacity);
   }
 
-  function bubbleOverlaps(x, y) {
-    for (let i = 0; i < bubblePositions.length; i += 2) {
-      if ((x - bubblePositions[i]) ** 2 + (y - bubblePositions[i + 1]) ** 2 < 24 ** 2) return true;
-    }
-    return false;
-  }
-
-  function drawBubble(target, label, color, opacity, isSystem) {
+  function queueBubble(target, label, color, opacity, glyph, key = target) {
     const dx = target.x - state.camera.x, dy = target.y - state.camera.y;
     const sx = dx + W * 0.5, sy = dy + H * 0.5;
-    if (sx >= 24 && sx <= W - 24 && sy >= 76 && sy <= H - 110) return;
-    const ang = Math.atan2(dy, dx);
-    const bottom = isSystem ? Math.min(H - 122, systemBubbleBottom) : H - 122;
-    let cx = Math.max(42, Math.min(W - 42, W * 0.5 + Math.cos(ang) * (W * 0.42)));
-    let cy = Math.max(82, Math.min(bottom, H * 0.5 + Math.sin(ang) * (H * 0.36)));
-    // Systems discovered on the same heading often line up exactly. Try the
-    // nearest free spot along the edge without moving individual body bubbles.
-    if (isSystem && bubbleOverlaps(cx, cy)) {
-      const vertical = Math.abs(dx) > Math.abs(dy);
-      for (const offset of [25, -25, 50, -50, 75, -75, 100, -100]) {
-        const x = vertical ? cx : cx + offset, y = vertical ? cy + offset : cy;
-        if (x < 42 || x > W - 42 || y < 82 || y > bottom || bubbleOverlaps(x, y)) continue;
-        cx = x;
-        cy = y;
-        break;
-      }
+    if (!glyph && sx >= 24 && sx <= W - 24 && sy >= 76 && sy <= H - 110) return;
+    navigationBubbles.push({ dx, dy, label, color, opacity, glyph, key });
+  }
+
+  function navigationBounds() {
+    const left = Math.min(42, W / 4);
+    const bottom = Math.min(H - 24, navigationHudTop - BUBBLE_RADIUS - 5);
+    const top = Math.min(82, bottom - 1);
+    return { left, right: W - left, top, bottom };
+  }
+
+  function bubbleBearing(bubble, bounds) {
+    const { left, right, top, bottom } = bounds;
+    if (bubble.dx === 0 && bubble.dy === 0) return 0;
+    const originX = W * 0.5;
+    const originY = Math.min(H * 0.5, (top + bottom) * 0.5 + (bottom - top) * 0.45);
+    const limitX = bubble.dx ? ((bubble.dx > 0 ? right : left) - originX) / bubble.dx : Infinity;
+    const limitY = bubble.dy ? ((bubble.dy > 0 ? bottom : top) - originY) / bubble.dy : Infinity;
+    const width = right - left, height = bottom - top;
+    if (limitX < limitY) {
+      const y = originY + limitX * bubble.dy;
+      return bubble.dx > 0 ? width + y - top : 2 * width + height + bottom - y;
     }
-    bubblePositions.push(cx, cy);
+    const x = originX + limitY * bubble.dx;
+    return bubble.dy > 0 ? width + height + right - x : x - left;
+  }
+
+  function placeNavigationBubbles() {
+    const bounds = navigationBounds();
+    const { left, right, top, bottom } = bounds;
+    if (top < BUBBLE_RADIUS || left < BUBBLE_RADIUS) return;
+    const width = right - left, height = bottom - top;
+    const perimeter = 2 * (width + height);
+    const capacity = Math.floor(perimeter / BUBBLE_GAP);
+    // A crowded screen can run out of room for ship beacons. Keep every
+    // planetary, station and system marker, as in the original renderer.
+    const firstShip = navigationBubbles.findIndex(bubble => bubble.glyph);
+    const destinationCount = firstShip === -1 ? navigationBubbles.length : firstShip;
+    const bubbles = navigationBubbles.slice(0, Math.max(destinationCount, capacity));
+    const count = bubbles.length;
+    const spacing = Math.min(BUBBLE_GAP, perimeter / Math.max(1, count));
+    for (const bubble of bubbles) bubble.bearing = bubbleBearing(bubble, bounds);
+    bubbles.sort((a, b) => a.bearing - b.bearing);
+
+    // Unwrap in the largest gap so neighboring bubbles can pass the origin together.
+    let start = 0, largestGap = -1;
+    for (let i = 0; i < count; i++) {
+      const next = (i + 1) % count;
+      const gap = bubbles[next].bearing - bubbles[i].bearing + (next === 0 ? perimeter : 0);
+      if (gap > largestGap) { start = next; largestGap = gap; }
+    }
+    const ordered = bubbles.slice(start).concat(bubbles.slice(0, start));
+    const origin = ordered[0]?.bearing ?? 0;
+    for (const bubble of ordered) {
+      if (bubble.bearing < origin) bubble.bearing += perimeter;
+      const previous = previousBubblePositions.get(bubble.key);
+      // Keep close neighbors in their previous order until their bearings separate.
+      const previousOffset = previous?.offset ?? 0;
+      bubble.order = bubble.bearing + Math.max(-6, Math.min(6, previousOffset));
+    }
+    ordered.sort((a, b) => a.order - b.order);
+
+    // Space bubbles in both directions, then center each group on its bearings.
+    // Two laps make the spacing continuous across the perimeter origin.
+    let forward = -Infinity, backward = Infinity;
+    for (let i = -count; i < count; i++) {
+      const bubble = ordered[(i + count) % count];
+      forward = Math.max(forward + spacing, bubble.bearing - (i < 0 ? perimeter : 0));
+      if (i >= 0) bubble.forward = forward;
+    }
+    const positions = new Map();
+    for (let i = 2 * count - 1; i >= 0; i--) {
+      const bubble = ordered[i % count];
+      backward = Math.min(backward - spacing, bubble.bearing + (i >= count ? perimeter : 0));
+      if (i >= count) continue;
+      const position = (bubble.forward + backward) * 0.5;
+      positions.set(bubble.key, { offset: position - bubble.bearing });
+      let edge = (position % perimeter + perimeter) % perimeter;
+      if (edge <= width) drawBubble(left + edge, top, bubble);
+      else if ((edge -= width) <= height) drawBubble(right, top + edge, bubble);
+      else if ((edge -= height) <= width) drawBubble(right - edge, bottom, bubble);
+      else drawBubble(left, bottom - (edge - width), bubble);
+    }
+    previousBubblePositions = positions;
+  }
+
+  function drawBubble(cx, cy, { label, color, opacity, glyph }) {
     ctx.save();
     ctx.translate(cx, cy);
     ctx.globalAlpha = opacity;
     ctx.fillStyle = color;
-    ctx.beginPath(); ctx.arc(0, 0, 11, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(0, 0, BUBBLE_RADIUS, 0, Math.PI * 2); ctx.fill();
     ctx.fillStyle = '#1e2235';
     ctx.font = '700 10px -apple-system, sans-serif';
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    if (label) ctx.fillText(label, 0, 0.5, 18);
+    if (glyph) {
+      if (label) {
+        ctx.save();
+        ctx.translate(0, -3);
+        ctx.scale(0.64, 0.64);
+        ctx.fill(glyph);
+        ctx.restore();
+        ctx.font = '700 8px -apple-system, sans-serif';
+        ctx.fillText(label, 0, 4, 16);
+      } else {
+        ctx.fill(glyph);
+      }
+    } else if (label) ctx.fillText(label, 0, 0.5, 18);
     else { ctx.beginPath(); ctx.arc(0, 0, 3.2, 0, Math.PI * 2); ctx.fill(); }
     ctx.restore();
   }
